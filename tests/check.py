@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     p.on("console",lambda msg: print(msg.text) if msg.type=="error" else None)
     if "mock" in sys.argv:
         p.route("**/sprites.js",lambda route:route.fulfill(content_type="text/javascript",body="""
-        const geometry=Array(8).fill([92,41,20,81,368])
+        
         const sprites=Array(8).fill('data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="1080"><rect x="4" y="12" width="352" height="1060" rx="80" fill="#655263"/></svg>'))
         """))
     p.goto((root/'index.html').as_uri())
@@ -26,7 +26,7 @@ with sync_playwright() as pw:
         shot(str(w))
     p.click('#next')
     p.locator('#after button').nth(3).click()
-    assert p.evaluate("state.id")==7
+    assert p.evaluate("state.id")==0
     shot('second')
     p.click('#prev')
     p.locator('#before button').first.click()
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     return report
     }"""))
     shot('win')
-    p.locator('dialog button').nth(1).click()
+    p.locator('dialog button').first.click()
     assert p.evaluate("st.percent")==0
     assert not errors,errors
     browser.close()

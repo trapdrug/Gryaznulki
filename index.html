@@ -1,26 +1,59 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Отмой Альтушку</title><link rel="stylesheet" href="style.css">
-<body>
-<main>
-<section id="gallery" aria-label="Коллекция">
-<div id="before"></div>
-<nav><button id="prev" aria-label="Назад">‹</button><span>ДО</span><b>⇣</b><span>ПОСЛЕ</span><button id="next" aria-label="Дальше">›</button></nav>
-<div id="after"></div>
-</section>
-<section id="room">
-<header><button id="options" aria-label="Настройки">⚙︎</button><div id="bar"><i></i><strong></strong></div><button id="pause" aria-label="Пауза">Ⅱ</button></header>
-<canvas id="model" width="460" height="1100"></canvas>
-<div id="faces"></div><div id="badge"></div>
-<div id="cursor"></div><output></output>
-</section>
-<aside>
-<article><h2>Инструменты</h2><div id="tools"></div><div id="hint"></div></article>
-<article><h2>Типы загрязнений</h2><div id="stains"></div></article>
-<article><h2>Задачи</h2><div id="tasks"></div></article>
-</aside>
-</main>
-<dialog open><h1>Отмой Альтушку</h1>Готовим мойку…</dialog>
-<div id="rotate">Поверните устройство горизонтально</div>
-<script src="assets/sprites.js"></script><script src="icons.js"></script><script src="wash.js"></script><script src="game.js"></script>
-</body></html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, user-scalable=no"
+  />
+  <title>Отмой Альтушку</title
+  ><link rel="stylesheet" href="style.css" />
+  <body>
+    <main>
+      <section id="gallery" aria-label="Коллекция">
+        <div id="before"></div>
+        <nav>
+          <button id="prev" aria-label="Назад">‹</button><span>ДО</span><b>⇣</b
+          ><span>ПОСЛЕ</span><button id="next" aria-label="Дальше">›</button>
+        </nav>
+        <div id="after"></div>
+      </section>
+      <section id="room">
+        <header>
+          <button id="options" aria-label="Настройки">⚙︎</button>
+          <div id="bar"><i></i><strong></strong></div>
+          <button id="pause" aria-label="Пауза">Ⅱ</button>
+        </header>
+        <canvas id="model" width="460" height="1100"></canvas>
+        <div id="faces"></div>
+        <div id="badge"></div>
+        <div id="cursor"></div>
+        <output></output>
+      </section>
+      <aside>
+        <article>
+          <h2>Инструменты</h2>
+          <div id="tools"></div>
+          <div id="hint"></div>
+        </article>
+        <article>
+          <h2>Типы загрязнений</h2>
+          <div id="stains"></div>
+        </article>
+        <article>
+          <h2>Задачи</h2>
+          <div id="tasks"></div>
+        </article>
+      </aside>
+    </main>
+    <dialog open>
+      <h1>Отмой Альтушку</h1>
+      Готовим мойку…
+    </dialog>
+    <div id="rotate">Поверните устройство горизонтально</div>
+    <script src="assets/sprites.js"></script>
+    <script src="icons.js"></script>
+    <script src="geometry.js"></script>
+    <script src="wash.js"></script>
+    <script src="audio.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
