@@ -52,6 +52,9 @@ const byte = () => new Uint8Array(N);
 // 0 волосы, 1 лицо, 2 корпус, 3 руки, 4 ноги, 5 обувь
 function zone(id, x, y) {
   const [cx, cy, r, bottom, shoe] = geometry[id];
+  // Хвост Киры спускается по левому краю, у Златы две длинные косы.
+  if (id === 4 && y < 158 && x < 82 - y * 0.265) return 0;
+  if (id === 6 && y < 63 && x < 107 - y * 0.36) return 0;
   if (((x - cx) / r) ** 2 + ((y - cy) / (r * 1.1)) ** 2 < 1) return 1;
   if (
     y < cy + r * 1.15 ||
@@ -330,6 +333,7 @@ function createWash(id, img) {
       bare = new Float64Array(6);
     let hair = 0,
       water = 0,
+      trapped = 0,
       soap = 0,
       knots = 0,
       headWet = 0,
@@ -348,6 +352,7 @@ function createWash(id, img) {
       } else {
         left[kind[i]] += dirt[i];
         water += wet[i];
+        if (foam[i]) trapped += wet[i];
         if (!foam[i]) bare[kind[i]] += dirt[i];
       }
       soap += foam[i];
@@ -386,7 +391,7 @@ function createWash(id, img) {
             ? 3
             : !washed
               ? 4
-              : !rinsed || !clean[1]
+              : !rinsed || !clean[1] || trapped > tol
                 ? 0
                 : water > tol
                   ? 5

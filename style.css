@@ -27,7 +27,7 @@ main:after {
   inset: 0;
   pointer-events: none;
   background: url(assets/grain.png);
-  opacity: 0.16;
+  opacity: 0.07;
   mix-blend-mode: overlay;
 }
 button {
@@ -37,7 +37,10 @@ button {
   background: none;
   padding: 0;
   border: 0;
-  transition: 0.18s;
+  transition:
+    color 0.18s,
+    filter 0.18s,
+    background-color 0.18s;
 }
 button:hover,
 button:focus-visible {
@@ -481,4 +484,43 @@ dialog img {
     grid-template-columns: 0.87fr 0.9fr 1.23fr;
   }
 }
-@media(max-height:600px){#stains{grid-template-columns: .87fr .9fr 1.23fr}}@media(max-height:350px){aside{padding-inline:.25cqw}#tools{grid-template-columns:.94fr 1.06fr}#stains{grid-template-columns:.84fr .86fr 1.30fr}}
+@media (max-height: 600px) {
+  #stains {
+    grid-template-columns: 0.87fr 0.9fr 1.23fr;
+  }
+}
+@media (max-height: 350px) {
+  aside {
+    padding-inline: 0.25cqw;
+  }
+  #tools {
+    grid-template-columns: 0.94fr 1.06fr;
+  }
+  #stains {
+    grid-template-columns: 0.84fr 0.86fr 1.3fr;
+  }
+}
+
+#tools button {
+  position: relative;
+}
+#tools .suggested:not(.selected):after {
+  content: "";
+  position: absolute;
+  right: 9%;
+  top: 12%;
+  width: 0.85cqh;
+  height: 0.85cqh;
+  border-radius: 50%;
+  background: #f49ec8;
+  box-shadow: 0 0 0.9cqh #fb87bc;
+}
+#room:before {
+  content: "";
+  position: absolute;
+  width: 37%;
+  height: 4%;
+  bottom: 1.75%;
+  left: 16.5%;
+  background: radial-gradient(ellipse, #180f1ac9, transparent 71%);
+}

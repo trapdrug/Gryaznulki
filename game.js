@@ -238,6 +238,14 @@ function select(id) {
   clearTimeout(winTimer);
   tip("");
   state = washes[id];
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    model.animate(
+      [
+        { opacity: 0, translate: "-4% 0" },
+        { opacity: 1, translate: "0 0" },
+      ],
+      { duration: 380, easing: "ease-out" },
+    );
   gallery(id >> 2);
   faces();
   $("#badge").innerHTML =
@@ -268,15 +276,18 @@ function update(play = true) {
   state.render(model);
   $("#bar i").style.width = st.percent + "%";
   $("strong").textContent = "Чистота: " + st.percent + "%";
+  Array.from($("#tools").children).forEach((el, i) =>
+    el.classList.toggle("suggested", guide && !st.finished && i === st.next),
+  );
   Array.from($("#tasks").children).forEach((b, i) =>
     b.classList.toggle("done", st.checks[i]),
   );
   let stage = st.finished
     ? 3
-    : st.percent >= 70 || state.wet.some(Boolean)
-      ? 2
-      : state.foam.some(Boolean) || st.percent >= 30
-        ? 1
+    : state.foam.some(Boolean)
+      ? 1
+      : state.wet.some(Boolean) || st.percent >= 70
+        ? 2
         : 0;
   Array.from($("#faces").children).forEach((f, j) =>
     f.classList.toggle("active", j === stage),
@@ -377,6 +388,7 @@ function settings() {
       () => {
         guide = !guide;
         save();
+        update(false);
         settings();
       },
     ],
@@ -387,7 +399,7 @@ function settings() {
 function help() {
   popup(
     "Как играть",
-    "<p>Зажмите кнопку мыши и водите по пятнам. Губка сотрёт грязь и макияж. На краску и масло нанесите пену. Краску и траву ототрите щёткой.</p><p>Намыльте волосы шампунем. Душ смоет пену и масло. Вытрите всё полотенцем, высушите волосы феном и расчешите.</p><p>Клавиши 1–8 выбирают инструмент. Нажмите на процент, чтобы найти пропуски.</p>",
+    "<p>Водите по пятнам пальцем или зажатой мышью. Губка сотрёт грязь и макияж. На краску и масло нанесите пену. Краску и траву ототрите щёткой.</p><p>Намыльте волосы шампунем. Душ смоет пену и масло. Вытрите одежду, лицо и обувь полотенцем, высушите волосы феном и расчешите.</p><p>Клавиши 1–8 выбирают инструмент. Розовая точка подскажет следующий шаг. Нажмите на процент, чтобы найти пропуски.</p>",
     [["Понятно"]],
   );
 }
