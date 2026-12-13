@@ -115,13 +115,47 @@ def panels(page):
     assert len(descriptions) == 6
     page.click("#locate")
     expect(page.locator("output")).to_be_visible()
+    page.locator("output").click()
+    expect(page.locator("output")).to_be_hidden()
     page.wait_for_function("getComputedStyle(document.querySelector('#glow')).opacity > 0")
     assert page.locator("#model").bounding_box() == page.locator("#glow").bounding_box()
     page.keyboard.press("2")
     expect(page.locator("#tools .selected")).to_have_text("Губка")
 
 
+def dismiss_popups(page):
+    page.locator("#challenge b").tap()
+    expect(page.locator("#challenge")).to_be_hidden()
+    page.evaluate("fx.notice('A'); fx.notice('B')")
+    page.locator("#notices div").first.tap()
+    expect(page.locator("#notices div")).to_have_text("B")
+    page.locator("#notices div").click()
+    expect(page.locator("#notices div")).to_have_count(0)
+    page.evaluate("run.update({...st, cleaned: st.cleaned + 440}, st)")
+    page.locator("#streak b").click()
+    expect(page.locator("#streak")).to_be_hidden()
+    page.evaluate("run.update({...st, cleaned: st.cleaned + 440}, st)")
+    assert page.evaluate("run.combo") == 2
+    expect(page.locator("#streak")).to_be_hidden()
+
+
 def options(page):
+    page.click("#options")
+    expect(page.locator("#music")).to_have_value("100")
+    for name in ["Звук", "Подсказки"]:
+        expect(page.get_by_text(name + " · вкл", exact=True)).to_be_visible()
+    box = page.locator("dialog").bounding_box()
+    page.mouse.click(box["x"] + 6, box["y"] + box["height"] / 2)
+    expect(page.locator("#music")).to_be_visible()
+    slider = page.locator("#music").bounding_box()
+    page.mouse.move(slider["x"] + slider["width"] / 2, slider["y"] + slider["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(3, 3, steps=5)
+    page.mouse.up()
+    expect(page.locator("#music")).to_be_visible()
+    page.locator("#music").fill("65")
+    page.mouse.click(3, 3)
+    expect(page.locator("dialog")).not_to_be_visible()
     page.click("#options")
     for name in ["Звук", "Подсказки"]:
         page.locator("dialog button").filter(has_text=name).click()
@@ -130,6 +164,8 @@ def options(page):
     expect(page.locator("#locate")).to_be_hidden()
     expect(page.locator("#tools .suggested")).to_have_count(0)
     page.keyboard.press("Escape")
+    expect(page.locator("dialog h1")).to_have_text("Пауза")
+    page.mouse.click(3, 3)
     expect(page.locator("dialog h1")).to_have_text("Пауза")
     page.keyboard.press("1")
     expect(page.locator("#tools .selected")).to_have_text("Губка")
@@ -142,6 +178,11 @@ def options(page):
 def mobile_menus(page):
     for width, height in [(390, 844), (740, 360)]:
         page.set_viewport_size({"width": width, "height": height})
+        page.tap("#options")
+        page.locator("dialog h1").tap()
+        expect(page.locator("#music")).to_be_visible()
+        page.touchscreen.tap(3, 3)
+        expect(page.locator("dialog")).not_to_be_visible()
         page.tap("#openHelp")
         expect(page.locator("dialog h1")).to_have_text("Как играть")
         page.get_by_text("Понятно").tap()
@@ -199,6 +240,7 @@ def gestures(page):
     page.wait_for_selector("#tools .selected")
     assert page.evaluate("st.percent") == after_touch
     page.click("#options")
+    expect(page.locator("#music")).to_have_value("65")
     for name in ["Звук", "Подсказки"]:
         expect(page.locator("dialog button").filter(has_text=name)).to_contain_text("выкл")
     page.keyboard.press("Escape")
@@ -224,6 +266,7 @@ with sync_playwright() as pw:
     overflow = layout(p)
     print("Overflow:", overflow)
     panels(p)
+    dismiss_popups(p)
     mobile_menus(p)
     options(p)
     gestures(p)

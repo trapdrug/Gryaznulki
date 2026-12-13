@@ -145,6 +145,14 @@ def test_audio(browser, mobile):
     }""")
     p.wait_for_function("probe.rms() > .025")
     count = p.evaluate("probe.voices.length")
+    assert p.evaluate("navigator.mediaSession.playbackState") == "playing"
+    p.evaluate("probe.music[0].context.suspend()")
+    paused = p.evaluate("probe.music[0].context.currentTime")
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p.wait_for_function("t => probe.music[0].context.currentTime > t + .2 && probe.rms() > .01",
+                        arg=paused)
+    assert p.evaluate("probe.music.length === 1 && !probe.voices.at(-1).stopped")
+    assert p.evaluate("probe.voices.length") == count
     click("#listen")
     p.wait_for_function("n => probe.voices.length === n+1", arg=count)
     assert p.evaluate("""probe.voices.every((v,i,a) =>
@@ -178,6 +186,7 @@ def test_audio(browser, mobile):
     click("#song")
     assert p.locator("#song .slash").is_visible()
     p.wait_for_function("probe.music[0].stopped && probe.rms() < .0001")
+    assert p.evaluate("navigator.mediaSession.playbackState") == "none"
     click("#song")
     p.wait_for_function("probe.music.length === 2 && probe.music[1].startOffset === 36 && probe.rms() > .01")
     p.reload()

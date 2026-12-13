@@ -198,6 +198,7 @@ function wrongTool(point) {
   return tools[st.next] + " · " + locationHint();
 }
 function bindUI() {
+  $("output").onclick = () => tip("");
   sound.music(profile.music);
   const song = $("#song");
   function showSong(on) {
@@ -228,6 +229,20 @@ function bindUI() {
   };
   modal.oncancel = (e) => {
     if (st.finished) e.preventDefault();
+  };
+  function onSettingsBackdrop(e) {
+    if (e.target !== modal || !modal.classList.contains("settings")) return false;
+    const { left, right, top, bottom } = modal.getBoundingClientRect();
+    return e.clientX < left || e.clientX > right ||
+      e.clientY < top || e.clientY > bottom;
+  }
+  let pressedBackdrop = false;
+  modal.onpointerdown = (e) => {
+    pressedBackdrop = onSettingsBackdrop(e);
+  };
+  modal.onclick = (e) => {
+    if (pressedBackdrop && onSettingsBackdrop(e)) modal.close();
+    pressedBackdrop = false;
   };
   $("#options").onclick = settings;
   $("#pause").onclick = pause;
@@ -570,6 +585,7 @@ function settings() {
       ["Как играть", help],
       ["Вернуться"],
     ],
+    "settings",
   );
   if (!$("#music")) return;
   $("#stopVoice").hidden = !listen.classList.contains("playing");

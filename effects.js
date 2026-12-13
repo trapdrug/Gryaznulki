@@ -110,6 +110,7 @@ function washEffects(room, model) {
     if (box.children.length >= 3) box.firstChild.remove();
     const el = document.createElement("div");
     el.textContent = msg;
+    el.onclick = () => el.remove();
     box.append(el);
     setTimeout(() => el.remove(), 1900);
   }
@@ -155,6 +156,14 @@ function startRun(w, status) {
   const goal = [5, 1, 3, 4, 0, 2][(w.id + profile.cycle) % 6];
   const challenge = $("#challenge");
   const streak = $("#streak");
+  let dismissed = false;
+  streak.onclick = () => {
+    dismissed = true;
+    streak.hidden = true;
+  };
+  challenge.onclick = () => {
+    challenge.hidden = true;
+  };
   streak.hidden = true;
   $("#notices").replaceChildren();
   challenge.hidden =
@@ -171,7 +180,10 @@ function startRun(w, status) {
       const now = performance.now();
       const cells = s.cleaned - old.cleaned;
       if (cells > 0) {
-        if (now - last > 5000) run.combo = remainder = 0;
+        if (now - last > 5000) {
+          run.combo = remainder = 0;
+          dismissed = false;
+        }
         last = now;
         remainder += cells;
         while (remainder >= 440) {
@@ -180,7 +192,7 @@ function startRun(w, status) {
           if (run.combo % 5 === 0) w.comboCoins += run.combo >= 10 ? 2 : 1;
         }
         if (run.combo > 0) {
-          streak.hidden = false;
+          streak.hidden = dismissed;
           streak.classList.toggle("hot", run.combo >= 10);
           streak.innerHTML =
             "Комбо<b>×" +
@@ -191,6 +203,7 @@ function startRun(w, status) {
           clearTimeout(expiry);
           expiry = setTimeout(() => {
             run.combo = 0;
+            dismissed = false;
             if (state === w) streak.hidden = true;
           }, 5000);
         }

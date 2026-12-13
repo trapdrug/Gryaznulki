@@ -30,10 +30,24 @@ const sound = (() => {
     );
   }
 
+  function syncPlayback() {
+    if (navigator.mediaSession)
+      navigator.mediaSession.playbackState = song || voice ? "playing" : "none";
+  }
+
+  // Keep the existing sources and their positions when the game loses focus.
+  function resumePlayback() {
+    if (song || voice) unlock();
+  }
+  document.addEventListener("visibilitychange", resumePlayback);
+  window.addEventListener("pageshow", resumePlayback);
+  window.addEventListener("focus", resumePlayback);
+
   async function setSong(enabled) {
     const token = ++songRequest;
     song?.stop();
     song = null;
+    syncPlayback();
     if (!enabled) return;
     try {
       if (!unlock()) throw Error("Web Audio unavailable");
@@ -48,6 +62,7 @@ const sound = (() => {
       loop.connect(musicBus);
       loop.start(0, loop.loopStart);
       song = loop;
+      syncPlayback();
     } catch (error) {
       songBuffer = null;
       if (token === songRequest) throw error;
@@ -58,6 +73,13 @@ const sound = (() => {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) return false;
     if (!audio) {
+      if (navigator.audioSession) {
+        try {
+          navigator.audioSession.type = "playback";
+        } catch {
+          // A browser may expose the session but restrict changing its type.
+        }
+      }
       audio = new Context();
       // Leave the mix linear below 0.8. Smoothly catch peaks that get
       // through the compressor's attack, even during overlapping chimes.
@@ -90,6 +112,7 @@ const sound = (() => {
   }
 
   function voiceChanged() {
+    syncPlayback();
     mix();
     document.dispatchEvent(new CustomEvent("voicechange", { detail: !!voice }));
   }

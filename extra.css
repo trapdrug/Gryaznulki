@@ -436,7 +436,7 @@
     grid-column: 3;
   }
   #streak {
-    grid-column: 1;
+    grid-column: 1 / 2;
   }
   #streak b {
     font-size: 1.3em;
@@ -454,6 +454,14 @@
   border-radius: 15px;
   background: #342135e3;
   font-weight: bold;
+}
+#streak,
+#challenge,
+#notices div,
+output {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 .confetti {
   position: absolute;
