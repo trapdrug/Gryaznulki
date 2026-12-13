@@ -25,8 +25,15 @@ def layout(page):
         assert page.locator("#gallery").is_visible() != mobile
         expect(page.locator("#guide")).to_be_visible()
         expect(page.locator("#model")).to_be_visible()
-        cols = page.evaluate("getComputedStyle(document.querySelector('#tools')).gridTemplateColumns.split(' ').length")
-        assert cols == (4 if h > w else 2), (w, h, cols)
+        model = page.locator("#model").bounding_box()
+        assert abs(model["x"] + model["width"] / 2 - w / 2) < 1, (w, h)
+        buttons = [b.bounding_box() for b in page.locator("#tools button").all()]
+        for left, right in zip(buttons[:4], buttons[4:]):
+            assert left["x"] + left["width"] <= model["x"]
+            assert abs(left["x"] + right["x"] + right["width"] - w) < 1
+            assert left["y"] == right["y"]
+        gaps = [b["y"] - a["y"] for a, b in zip(buttons, buttons[1:4])]
+        assert min(gaps) > 0 and max(gaps) - min(gaps) < 1
         for panel in (["main", "Gallery", "Tasks"] if mobile else ["main"]):
             if panel != "main":
                 page.tap("#open" + panel)
