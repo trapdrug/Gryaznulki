@@ -1,80 +1,82 @@
-"""Run with python tests/check.py (Playwright and Chrome)."""
-from playwright.sync_api import sync_playwright
+"""Exercise soft masks, guide, touch and partial redraws on the actual artwork."""
 from pathlib import Path
-import sys
-root=Path(__file__).resolve().parents[1]
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+output = root / 'tmp'
+output.mkdir(exist_ok=True)
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(channel="chrome",headless=True)
-    p=browser.new_page(viewport=dict(width=1536,height=1024))
-    errors=[]
-    p.on("pageerror",lambda e: errors.append(str(e)))
-    p.on("console",lambda msg: print(msg.text) if msg.type=="error" else None)
-    if "mock" in sys.argv:
-        p.route("**/sprites.js",lambda route:route.fulfill(content_type="text/javascript",body="""
-        
-        const sprites=Array(8).fill('data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="1080"><rect x="4" y="12" width="352" height="1060" rx="80" fill="#655263"/></svg>'))
-        """))
-    p.goto((root/'index.html').as_uri())
-    p.wait_for_selector('#tools button',timeout=8000)
-    def shot(name):
-        (root/'tmp').mkdir(exist_ok=True)
-        p.screenshot(path=root/'tmp'/(name+'.png'))
-    shot('start')
-    for w,h in [(1280,720),(932,430),(1536,1024)]:
-        p.set_viewport_size(dict(width=w,height=h))
-        print(w,p.evaluate("""()=>[...document.querySelectorAll('main,article,#tools button,#stains button,#tasks,#gallery')].filter(e=>e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2).map(e=>[e.id,e.className,e.innerText,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight])"""))
-        shot(str(w))
-    p.click('#next')
-    p.locator('#after button').nth(3).click()
-    assert p.evaluate("state.id")==0
-    shot('second')
-    p.click('#prev')
-    p.locator('#before button').first.click()
-    p.click('#options')
-    p.locator('dialog button').first.click()
-    p.locator('dialog button').last.click()
-    p.click('#pause')
-    p.locator('dialog button').first.click()
-    box=p.locator('#model').bounding_box()
-    x,y=box['x']+box['width']/2,box['y']+box['height']*.36
-    p.mouse.move(x,y)
-    p.mouse.down()
-    p.mouse.move(x,y+110,steps=17)
-    p.mouse.up()
-    p.wait_for_timeout(120)
-    assert 0<p.evaluate("st.percent")<50
-    shot('stroke')
-    print(p.evaluate("""()=>{
-    let report=[]
-    for(let id=0;id<8;id++){
-      select(id);restart()
-      const a=state
-      if(st.percent!==0||st.checks.some(Boolean))throw Error('initial '+id+' '+JSON.stringify(st))
-      const zones=new Set(a.z),types=new Set(a.kind)
-      if(zones.size!==6||!types.has(special[id]))throw Error('zones or special '+id)
-      function sweep(t,passes=1){
-       for(let j=0;j<passes;j++) for(let y=5;y<H;y+=17)for(let x=10;x<W;x+=9)a.stroke(x,y,t)
+    browser = pw.chromium.launch(channel="chrome", headless=True)
+    p = browser.new_page(viewport={"width": 1280, "height": 720}, has_touch=True)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.goto((root / "index.html").as_uri())
+    p.wait_for_selector("#tools .selected")
+    p.wait_for_timeout(400)
+    assert p.locator("#faces, #rotate").count() == 0
+    assert p.locator("#gallery .locked").count() == 7
+    p.screenshot(path=output / "desktop.png")
+    p.click("#next")
+    assert p.locator("#gallery .locked").count() == 8
+    assert not p.locator("#gallery img").count()
+    p.click("#prev")
+    p.click("#locate")
+    assert p.evaluate("""() => {
+      const pixels=glow.getContext("2d").getImageData(0,0,W,H).data
+      return pixels.some(v=>v) && state.dirt.every((_,i)=>Boolean(pixels[i*4+3])===state.target(i,st))
+    }""")
+    # Wrong tool on a fresh wash, no progress, then gentle automatic help.
+    p.keyboard.press("8")
+    p.locator("#model").tap()
+    assert p.evaluate("st.percent===0 && !glow.getAnimations().length")
+    p.wait_for_function("glow.getAnimations().length>0", timeout=5000)
+    p.keyboard.press("2")
+    assert p.evaluate("!glow.getAnimations().length")
+    p.set_viewport_size({"width":390, "height":844})
+    p.screenshot(path=output / "portrait.png")
+    report = p.evaluate("""()=>{
+      const results=[]
+      for(let id=0;id<8;id++){
+        const w=createWash(id,images[id])
+        const initial=w.status()
+        if(initial.percent!==0 || initial.checks.some(Boolean))throw Error("Initial "+id)
+        const zones=new Set()
+        w.z.forEach((v,i)=>{if(w.alpha[4*i+3]>=100)zones.add(v)})
+        if(zones.size!==6||!w.kind.includes(special[id]))throw Error("Areas "+id)
+        const target=canvas(460,1100),full=canvas(460,1100)
+        w.render(target)
+        const before=w.dirt.slice()
+        w.stroke(92,167,1)
+        if(!w.dirt.some((v,i)=>v!==before[i]))throw Error("No effect "+id)
+        if(w.dirt.some((v,i)=>v!==before[i]&&Math.hypot(i%W-92,(i/W|0)-167)>25))throw Error("Leak")
+        w.stroke(92,43,1)
+        if(w.dirt.some((v,i)=>v!==before[i]&&w.z[i]===0))throw Error("Sponge washed hair")
+        w.render(target)
+        w.invalidate()
+        w.render(full)
+        const read=c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data
+        const truth=read(full)
+        if(read(target).some((v,i)=>Math.abs(v-truth[i])>1))throw Error("Partial redraw "+id)
+        const seq=[]
+        for(let pass=0;pass<24;pass++){
+          const s=w.status()
+          if(s.finished)break
+          const tool=s.next
+          if(!s.steps.includes(tool)||s.stepProgress<0||s.stepProgress>100)throw Error("Invalid step")
+          seq.push(tool)
+          let moved=false
+          for(let i=0;i<N;i++)if(w.target(i,s)){
+            if(!w.stroke(i%W,i/W|0,tool))throw Error("Guide pointed to inactive pixel")
+            moved=true
+          }
+          if(!moved)throw Error("Empty target "+id+" "+seq)
+        }
+        const s=w.status()
+        if(!s.finished||s.percent!==100||!s.checks.every(Boolean))throw Error("Not finished "+id+" "+seq)
+        results.push([id,seq])
       }
-      const initial=a.dirt.slice()
-      a.stroke(92,167,1)
-      if(!a.dirt.some((v,i)=>v!==initial[i]))throw Error('local '+id)
-      if(a.dirt.some((v,i)=>v!==initial[i]&&Math.hypot(i%W-92,(i/W|0)-167)>25))throw Error('leak')
-      sweep(1)
-      if(a.dirt.some((v,i)=>a.z[i]===0&&v!==initial[i]))throw Error('hair')
-      let seq=[1]
-      for(let j=0;j<18&&!a.status().finished;j++){
-        let t=a.status().next
-        seq.push(t);sweep(t,2)
-      }
-      update(false)
-      if(!st.finished||st.percent!==100||!st.checks.every(Boolean))throw Error('finish '+id+' '+seq+' '+JSON.stringify(st))
-      report.push([id,seq])
-    }
-    victory()
-    return report
-    }"""))
-    shot('win')
-    p.locator('dialog button').first.click()
-    assert p.evaluate("st.percent")==0
-    assert not errors,errors
+      return results
+    }""")
+    print("All zones and guided strokes:", report)
+    assert not errors, errors
     browser.close()

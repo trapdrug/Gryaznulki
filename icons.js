@@ -208,8 +208,19 @@ const toolPaint = [
   ["#ffc8d4", "#d86a98", "#993d6b"],
 ];
 let toolStamp = 0;
-function icon(i) {
-  const [light, mid, dark] = toolPaint[i];
+function icon(i, style = "default") {
+  const [light, mid, dark] =
+    style === "pink"
+      ? ["#ffd7e2", "#dc739e", "#913259"]
+      : style === "goth"
+        ? ["#b49bbd", "#59405f", "#201829"]
+        : toolPaint[i];
+  const charm =
+    style === "pink"
+      ? '<path fill="#ffe7eb" stroke="#984668" d="M75 68Q55 50 68 48Q72 47 75 52Q80 44 86 50Q91 56 75 68Z"/>'
+      : style === "goth"
+        ? '<path stroke="#302539" fill="#d4becb" d="M72 44h6v7h7v6h-7v14h-6V57h-7v-6h7Z"/>'
+        : "";
   const prefix = "paint" + toolStamp++;
   return `<svg viewBox="0 0 100 82" aria-hidden="true" stroke="#311e2b" stroke-linejoin="round" stroke-linecap="round">
     <defs>
@@ -221,6 +232,6 @@ function icon(i) {
         <path stroke="#53253845" d="M1 1l2 1m3 5h1m-4 2h0m6-6h0m2 6h1"/>
         <path stroke="#fff1d755" d="M2 5h0m4-3h1m2 4h0m-4 4h0m6-9h0"/>
       </pattern>
-    </defs>${icons[i].replaceAll("#_", "#" + prefix)}
+    </defs>${icons[i].replaceAll("#_", "#" + prefix)}${charm}
   </svg>`;
 }

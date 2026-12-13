@@ -1,4 +1,4 @@
-"""Play the entire queue in Chrome. Run python tests/flow.py [mock]."""
+"""Run python tests/flow.py for a complete Chrome playthrough and shop checks."""
 
 from pathlib import Path
 import sys
@@ -14,8 +14,8 @@ const sprites = Array(8).fill('data:image/svg+xml,' + encodeURIComponent(
 ))
 """
 
-# Accelerate repetitive strokes. Do not select characters, set progress,
-# invoke victory(), edit stored data or trigger queue navigation from the test.
+# Accelerate repetitive strokes, keeping the game's normal tool selection,
+# progress calculation, victory callback, timers and persistence.
 SWEEP = """
 () => {
     const seq = [];
@@ -26,7 +26,7 @@ SWEEP = """
         for (let i = 0; i < 2; ++i)
             for (let y = 5; y < H; y += 17)
                 for (let x = 10; x < W; x += 9)
-                    state.stroke(x, y, selected);
+                    state.stroke(x, y, selected, economy.profile.active);
         update();
     }
     return [state.id, st.percent, st.checks.every(Boolean), seq];
@@ -34,12 +34,25 @@ SWEEP = """
 """
 
 
+def open_game(p):
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    if "mock" in sys.argv:
+        p.route("**/sprites.js", lambda route: route.fulfill(
+            content_type="text/javascript", body=MOCK))
+    p.set_default_timeout(10000)
+    p.goto((ROOT / "index.html").as_uri())
+    p.wait_for_selector("#tools button")
+    assert not errors, errors
+    return errors
+
+
 def snapshot(p):
-    return p.evaluate("""() => [
-        state.id, st.percent, [...done],
-        ...[state.dirt, state.foam, state.wet, state.tangle].map(layer =>
+    return p.evaluate("""() => ({
+        id: state.id, percent: st.percent, profile: economy.profile,
+        masks: [state.dirt, state.foam, state.wet, state.tangle].map(layer =>
             layer.reduce((hash, v) => Math.imul(hash ^ v, 16777619), 2166136261))
-    ]""")
+    })""")
 
 
 def reload_and_compare(p):
@@ -50,34 +63,47 @@ def reload_and_compare(p):
     assert prior == current, (prior, current)
 
 
-def run(p):
-    errors = []
-    p.on("pageerror", lambda e: errors.append(str(e)))
-    if "mock" in sys.argv:
-        p.route("**/sprites.js", lambda route: route.fulfill(
-            content_type="text/javascript", body=MOCK))
-    p.goto((ROOT / "index.html").as_uri())
-    p.wait_for_selector("#tools button")
-    initial = snapshot(p)
-    assert initial[:3] == [0, 0, []], initial
-    guests = []
-    for i in range(8):
-        assert snapshot(p)[:3] == [i, 0, list(range(i))], snapshot(p)
+def check_gallery(p, index):
+    # A future slot contains no portrait, name, title or active button.
+    for expected in [index // 4, 1 - index // 4]:
+        assert p.evaluate("page") == expected
+        for row in ("before", "after"):
+            cards = p.locator("#" + row + " button").evaluate_all("""buttons =>
+                buttons.map(b => [
+                    b.disabled, b.querySelectorAll('img,canvas').length,
+                    b.textContent.trim(), b.title, b.getAttribute('aria-label')
+                ])""")
+            assert len(cards) == 4
+            for offset, card in enumerate(cards):
+                pos = expected * 4 + offset
+                if pos > index or pos == index and row == "after":
+                    assert card == [True, 0, "?", "", "Пока закрыто"], card
+                else:
+                    assert card[:2] == [False, 1], card
+        if index > 0 and expected == 0:
+            previous = snapshot(p)
+            p.locator("#after button").first.click()
+            assert previous == snapshot(p)
+        p.click("#next")
+
+
+def play(p):
+    errors = open_game(p)
+    order = snapshot(p)["profile"]["order"]
+    assert sorted(order) == list(range(8))
+    for pos, guest in enumerate(order):
+        s = snapshot(p)
+        assert s["profile"]["order"] == order
+        assert s["profile"]["done"] == order[:pos]
+        assert s["profile"]["coins"] == 50 * pos
+        assert (s["id"], s["percent"]) == (guest, 0)
         assert not p.locator("dialog").is_visible()
-        guests.append(p.locator("#badge").inner_text())
+        check_gallery(p, pos)
 
-        # Try skipping to another queue page using each preview row.
-        if i in (0, 4):
-            p.click("#next")
-            for row in ("#before", "#after"):
-                p.locator(row + " canvas").last.evaluate("c => c.click()")
-                assert snapshot(p)[:3] == [i, 0, list(range(i))]
-            p.click("#prev")
-
-        box = p.locator("#model").bounding_box()
-        x = box["x"] + box["width"] / 2
-        y = box["y"] + box["height"] * 0.30
-        if i in (0, 4, 7):
+        if pos in (0, 4, 7):
+            box = p.locator("#model").bounding_box()
+            x = box["x"] + box["width"] / 2
+            y = box["y"] + box["height"] * 0.30
             p.mouse.move(x, y)
             p.mouse.down()
             p.mouse.move(x, y + box["height"] * 0.4, steps=14)
@@ -85,29 +111,119 @@ def run(p):
             p.wait_for_function("() => !drag && st.percent > 0 && st.percent < 100")
             reload_and_compare(p)
 
-        # Keep a real pointer captured through the final cleaning stroke.
-        p.mouse.move(x, y)
-        p.mouse.down()
         result = p.evaluate(SWEEP)
-        p.mouse.up()
-        assert result[:3] == [i, 100, True], result
-        print(f"Level {i + 1} cleared with {result[3]}", flush=True)
-        if i < 7:
-            p.wait_for_function("id => state.id === id", arg=i + 1, timeout=10000)
-        else:
-            p.wait_for_selector("dialog[open] button", timeout=10000)
-            assert snapshot(p)[:3] == [7, 100, list(range(8))]
-    assert len(set(guests)) == 8
-    p.locator("dialog button").first.click()
-    p.wait_for_function("() => state.id === 0 && st.percent === 0")
-    assert snapshot(p) == initial
+        assert result[:3] == [guest, 100, True], result
+        print(f"Level {pos + 1} (guest {guest}) cleared with {result[3]}", flush=True)
+        p.wait_for_selector("dialog.result[open] .reward")
+        prize = 150 if pos == 7 else 50
+        assert f"+{prize} " in p.locator(".reward").inner_text()
+        assert p.locator(".compare img").count() == 2
+        balance = pos * 50 + prize
+        assert snapshot(p)["profile"]["coins"] == balance
+        assert p.locator("#coins").inner_text() == str(balance)
+        if pos < 7:
+            p.wait_for_function("id => state.id === id", arg=order[pos + 1])
+
+    assert snapshot(p)["profile"]["done"] == order
     reload_and_compare(p)
+    assert p.locator("dialog.result[open] .reward").count() == 0
+    p.get_by_role("button", name="Начать заново", exact=True).click()
+    s = snapshot(p)
+    profile = s["profile"]
+    assert profile["cycle"] == 1 and not profile["done"]
+    assert sorted(profile["order"]) == sorted(order)
+    assert profile["order"] != order
+    assert s["id"] == profile["order"][0] != order[-1]
+    assert s["percent"] == 0 and profile["coins"] == 500
+    check_gallery(p, 0)
+    reload_and_compare(p)
+    assert p.evaluate(SWEEP)[:3] == [s["id"], 100, True]
+    p.wait_for_selector("dialog.result[open] .reward")
+    assert snapshot(p)["profile"]["coins"] == 550
+    # Reload during the transition. No replay of the previous payment.
+    p.reload()
+    p.wait_for_selector("#tools button")
+    assert snapshot(p)["profile"]["coins"] == 550
+    assert snapshot(p)["id"] == profile["order"][1]
     assert not errors, errors
-    print("Queue, previews, reload and replay passed.")
+    print("Queue, previews, 500 coins, reload and replay passed.", flush=True)
+
+
+def shop(p):
+    errors = open_game(p)
+
+    def action(sku, command):
+        return p.locator(f'[data-sku="{sku}"] [data-action="{command}"]')
+
+    def check_coins(n):
+        assert snapshot(p)["profile"]["coins"] == n
+        assert p.locator("#coins").inner_text() == str(n)
+
+    p.click("#shop")
+    for sku in ("soap", "foam", "shampoo", "towel"):
+        assert action(sku, "buy").is_disabled()
+    p.click("#leaveShop")
+    check_coins(0)
+    # This profile is isolated from the real playthrough's browser context.
+    p.evaluate("() => { economy.profile.coins = 380; economy.save() }")
+    reload_and_compare(p)
+    check_coins(380)
+    tools_before = p.locator("#tools").inner_html()
+    room_before = p.locator("#room").evaluate("el => getComputedStyle(el).backgroundImage")
+    p.click("#shop")
+    for sku in ("soap", "foam", "shampoo", "towel"):
+        action(sku, "buy").click()
+    check_coins(300)
+    assert not snapshot(p)["profile"]["active"]
+    assert list(snapshot(p)["profile"]["stock"].values()) == [1] * 4
+    p.click("#leaveShop")
+    reload_and_compare(p)
+    p.click("#shop")
+    action("soap", "use").click()
+    assert action("soap", "use").is_disabled()
+    assert snapshot(p)["profile"]["active"] == ["soap"]
+    assert snapshot(p)["profile"]["stock"]["soap"] == 0
+    p.click("#leaveShop")
+    assert p.locator("#tools .boost").count() == 1
+    # Keep the active marker constant when checking that a skin changed the SVG.
+    active_tools = p.locator("#tools").inner_html()
+    assert active_tools != tools_before
+    p.click("#shop")
+    p.get_by_role("button", name="Оформление", exact=True).click()
+    for sku, balance in (("pink", 200), ("violet", 0)):
+        action(sku, "buy").click()
+        assert action(sku, "buy").count() == 0
+        check_coins(balance)
+        action(sku, "equip").click()
+        assert action(sku, "equip").inner_text() == "Снять"
+    assert action("neon", "buy").is_disabled()
+    assert action("goth", "buy").is_disabled()
+    p.click("#leaveShop")
+    reload_and_compare(p)
+    profile = snapshot(p)["profile"]
+    assert profile["active"] == ["soap"]
+    assert (profile["room"], profile["tools"]) == ("violet", "pink")
+    assert p.locator("#tools").inner_html() != active_tools
+    assert p.locator("#room").get_attribute("data-theme") == "violet"
+    assert p.locator("#room").evaluate("el => getComputedStyle(el).backgroundImage") != room_before
+    p.click("#pause")
+    for _ in range(2):
+        p.get_by_role("button", name="Начать заново", exact=True).click()
+    assert snapshot(p)["profile"] == profile
+    assert p.evaluate(SWEEP)[1:3] == [100, True]
+    p.wait_for_function("id => state.id === id", arg=profile["order"][1])
+    check_coins(50)
+    assert snapshot(p)["profile"]["active"] == []
+    assert p.locator("#tools .boost").count() == 0
+    assert not errors, errors
+    print("Shop, inventory, boosts, affordability and styles passed.", flush=True)
 
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
-        run(browser.new_page(viewport={"width": 1440, "height": 900}))
+        for scenario in (play, shop):
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            scenario(page)
+            page.close()
         browser.close()

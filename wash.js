@@ -50,20 +50,71 @@ function field(random, size) {
 }
 const byte = () => new Uint8Array(N);
 // 0 волосы, 1 лицо, 2 корпус, 3 руки, 4 ноги, 5 обувь
-function zone(id, x, y) {
-  const [cx, cy, r, bottom, shoe] = geometry[id];
-  // Хвост Киры спускается по левому краю, у Златы две длинные косы.
-  if (id === 4 && y < 158 && x < 82 - y * 0.265) return 0;
-  if (id === 6 && y < 63 && x < 107 - y * 0.36) return 0;
-  if (((x - cx) / r) ** 2 + ((y - cy) / (r * 1.1)) ** 2 < 1) return 1;
-  if (
-    y < cy + r * 1.15 ||
-    (y < bottom && Math.abs(x - cx) < r * 1.75 && Math.abs(x - cx) > r * 0.8)
-  )
-    return 0;
-  if (y >= shoe) return 5;
-  if (y > 118 && y < 250 && Math.abs(x - 92) > 40) return 3;
-  return y < 236 ? 2 : 4;
+function surfaceMap(id) {
+  const shape = contours[id],
+    z = byte();
+  z.fill(2);
+  function fill(points, zone) {
+    // Scan-convert the hand traced outlines once, independent of screen scale.
+    for (let y = 0; y < H; y++) {
+      const scan = y + 0.5,
+        crossings = [];
+      for (let a = 0, b = points.length - 2; a < points.length; b = a, a += 2) {
+        const y1 = points[a + 1],
+          y2 = points[b + 1];
+        if (y1 > scan === y2 > scan) continue;
+        crossings.push(
+          points[a] + ((scan - y1) * (points[b] - points[a])) / (y2 - y1),
+        );
+      }
+      crossings.sort((a, b) => a - b);
+      for (let i = 0; i < crossings.length; i += 2)
+        z.fill(
+          zone,
+          y * W + Math.round(crossings[i]),
+          y * W + Math.round(crossings[i + 1]),
+        );
+    }
+  }
+  fill([...shape.hem, W, H, 0, H], 4);
+  fill([...shape.boots, W, H, 0, H], 5);
+  for (const [side, x] of [
+    [shape.armL, 0],
+    [shape.armR, W],
+  ])
+    fill([x, side[1], ...side, x, side.at(-1)], 3);
+  for (const outline of shape.hair) fill(outline, 0);
+  fill(shape.face, 1);
+  return z;
+}
+const all = { x: 0, y: 0, right: W, bottom: H };
+// Separable binomial blur with support of two mask cells. Logical tool masks
+// and counters never sample neighbouring zones. Only the overlay is softened.
+function feather(src, dest, tmp, box = all) {
+  const { x, y, right, bottom } = box;
+  for (let row = Math.max(y - 2, 0); row < Math.min(H, bottom + 2); row++) {
+    for (let i = row * W + x, stop = row * W + right; i < stop; i++) {
+      const a = i % W;
+      tmp[i] =
+        ((a >= 2 ? src[i - 2] : 0) +
+          4 * (a ? src[i - 1] : 0) +
+          6 * src[i] +
+          4 * (a < W - 1 ? src[i + 1] : 0) +
+          (a < W - 2 ? src[i + 2] : 0) +
+          8) >>
+        4;
+    }
+  }
+  for (let row = y; row < bottom; row++)
+    for (let i = row * W + x, stop = row * W + right; i < stop; i++)
+      dest[i] =
+        ((row >= 2 ? tmp[i - W * 2] : 0) +
+          4 * (row ? tmp[i - W] : 0) +
+          6 * tmp[i] +
+          4 * (row < H - 1 ? tmp[i + W] : 0) +
+          (row < H - 2 ? tmp[i + 2 * W] : 0) +
+          8) >>
+        4;
 }
 function createWash(id, img) {
   const base = canvas(460, 1100),
@@ -81,13 +132,26 @@ function createWash(id, img) {
   g.drawImage(base, 0, 0, W, H);
   const alpha = g.getImageData(0, 0, W, H).data,
     pixels = g.createImageData(W, H);
-  const z = byte(),
+  const z = surfaceMap(id),
     kind = byte(),
     dirt = byte(),
     foam = byte(),
     wet = byte(),
     tangle = byte(),
     grain = byte();
+  const scratch = byte(),
+    hairEdge = byte(),
+    faceEdge = byte();
+  feather(
+    z.map((v) => (v === 0 ? 255 : 0)),
+    hairEdge,
+    scratch,
+  );
+  feather(
+    z.map((v) => (v === 1 ? 255 : 0)),
+    faceEdge,
+    scratch,
+  );
   // The surface detail is deterministic and computed just once per sprite.
   const crust = byte(),
     strands = byte(),
@@ -124,7 +188,7 @@ function createWash(id, img) {
     if (alpha[i * 4 + 3] < 100) continue;
     let x = i % W,
       y = (i / W) | 0,
-      area = (z[i] = zone(id, x, y)),
+      area = z[i],
       v = random();
     const wide = big(x, y),
       mid = small(x, y),
@@ -135,7 +199,7 @@ function createWash(id, img) {
       Math.max(0, Math.min(255, (m - 0.445) * 1720)) +
       22 * Math.max(0, wide - 0.25);
     if (v > 0.962 && m > 0.32) amount += 160;
-    if (area === 1) {
+    if (faceEdge[i]) {
       const cheek = (x - cx) / faceR + (id % 2 ? -0.43 : 0.43),
         row = (y - cy) / faceR;
       const splash =
@@ -146,7 +210,10 @@ function createWash(id, img) {
           (mid - 0.5) * 0.5) *
         720;
       const eyes = Math.min(1, Math.abs(row + 0.14) * 3.2);
-      amount = Math.max(amount, splash) * (0.24 + 0.76 * eyes);
+      amount +=
+        ((Math.max(amount, splash) * (0.24 + 0.76 * eyes) - amount) *
+          faceEdge[i]) /
+        255;
     }
     grain[i] = random() * 255;
     if (area === 0) {
@@ -157,8 +224,8 @@ function createWash(id, img) {
         Math.sin(phase * 1.1 + y * 0.26) +
         0.53 * Math.sin(x * 0.48 - y * 0.42 + wide * 12);
       strands[i] = Math.round(255 * Math.exp(-curve * curve * 5));
-      amount = amount * 0.71 + 48;
     }
+    amount += ((48 - 0.29 * amount) * hairEdge[i]) / 255;
     let type = 0;
     if (area !== 0)
       for (const { x: a, y: b, t, r, s, c } of splashes) {
@@ -196,72 +263,184 @@ function createWash(id, img) {
     dirt[i] = Math.max(0, Math.min(255, Math.round(amount)));
     initial[type] += dirt[i];
   }
-  function paint() {
-    const d = pixels.data;
+  const original = dirt.slice(),
+    baseline = byte(),
+    softDirt = byte(),
+    softFoam = byte(),
+    softWet = byte(),
+    softTangle = byte();
+  feather(original, baseline, scratch);
+  let dirty = all,
+    lastTarget = null;
+  function invalidate() {
+    dirty = all;
     for (let i = 0; i < N; i++) {
-      const j = i * 4,
-        t = kind[i],
-        n = grain[i],
-        f = foam[i] / 255,
-        w = wet[i] / 255,
-        k = dirt[i] / 255;
-      let a = k * (t === 0 ? 0.68 : t === 3 ? 0.5 : 0.84),
-        color = colors[t],
-        light = (crust[i] - 129) * 0.35 + (n - 120) * 0.095;
-      let r = color[0] + light,
-        h = color[1] + light,
-        l = color[2] + light;
-      if (t === 1) {
-        const glint = shine[i];
-        r = 20 + glint * 0.56;
-        h = 15 + glint * 0.46;
-        l = 24 + glint * 0.66;
-      } else if (t === 0 && dirt[i] && dirt[i] < 145) {
-        r += 28;
-        h += 19;
-        l += 9;
+      if (alpha[4 * i + 3] < 100) {
+        dirt[i] = foam[i] = wet[i] = tangle[i] = 0;
       }
-      if (tangle[i]) {
-        const o = 0.12 + strands[i] * 0.002;
-        const strand = alpha[j] + alpha[j + 1] + alpha[j + 2] > 320 ? 36 : 116;
-        a = a * (1 - o) + o;
-        r = r * (1 - o / a) + ((strand + 10) * o) / a;
-        h = h * (1 - o / a) + ((strand - 7) * o) / a;
-        l = l * (1 - o / a) + ((strand + 8) * o) / a;
-      }
-      if (w) {
-        let o = w * (n > 247 ? 0.77 : 0.32);
-        a = a * (1 - o) + o;
-        let v = n > 247 ? 200 : 17;
-        r = r * (1 - o / a) + (v * o) / a;
-        h = h * (1 - o / a) + ((v + 23) * o) / a;
-        l = l * (1 - o / a) + ((v + 55) * o) / a;
-      }
-      if (f) {
-        let o = f * (0.62 + n * 0.00138);
-        a = a * (1 - o) + o;
-        const v = 190 + n * 0.25;
-        r = r * (1 - o / a) + (v * o) / a;
-        h = h * (1 - o / a) + ((v - 6) * o) / a;
-        l = l * (1 - o / a) + ((v + 9) * o) / a;
-      }
-      d[j] = r;
-      d[j + 1] = h;
-      d[j + 2] = l;
-      d[j + 3] = a * alpha[j + 3];
+      if (z[i] !== 0) tangle[i] = 0;
     }
-    g.putImageData(pixels, 0, 0);
+  }
+  invalidate();
+  function paint(box) {
+    const d = pixels.data;
+    feather(dirt, softDirt, scratch, box);
+    feather(foam, softFoam, scratch, box);
+    feather(wet, softWet, scratch, box);
+    feather(tangle, softTangle, scratch, box);
+    for (let y = box.y; y < box.bottom; y++)
+      for (let i = y * W + box.x, stop = y * W + box.right; i < stop; i++) {
+        if (alpha[4 * i + 3] < 100) continue;
+        const j = i * 4,
+          t = kind[i],
+          n = grain[i],
+          f = softFoam[i] / 255,
+          w = softWet[i] / 255,
+          k =
+            (0.44 * dirt[i] +
+              0.56 *
+                original[i] *
+                Math.min(1, softDirt[i] / Math.max(1, baseline[i]))) /
+            255;
+        let a = k * (t === 0 ? 0.68 : t === 3 ? 0.5 : 0.84),
+          color = colors[t],
+          light = (crust[i] - 129) * 0.35 + (n - 120) * 0.095;
+        let r = color[0] + light,
+          h = color[1] + light,
+          l = color[2] + light;
+        if (t === 1) {
+          const glint = shine[i];
+          r = 20 + glint * 0.56;
+          h = 15 + glint * 0.46;
+          l = 24 + glint * 0.66;
+        } else if (t === 0 && dirt[i] && dirt[i] < 145) {
+          r += 28;
+          h += 19;
+          l += 9;
+        }
+        if (softTangle[i] && hairEdge[i]) {
+          const o =
+            ((((0.08 + strands[i] * 0.0017) * softTangle[i]) / 255) *
+              hairEdge[i]) /
+            255;
+          const strand =
+            alpha[j] + alpha[j + 1] + alpha[j + 2] > 320 ? 36 : 116;
+          a = a * (1 - o) + o;
+          r = r * (1 - o / a) + ((strand + 10) * o) / a;
+          h = h * (1 - o / a) + ((strand - 7) * o) / a;
+          l = l * (1 - o / a) + ((strand + 8) * o) / a;
+        }
+        if (w) {
+          let o = w * (n > 247 ? 0.77 : 0.32);
+          a = a * (1 - o) + o;
+          let v = n > 247 ? 200 : 17;
+          r = r * (1 - o / a) + (v * o) / a;
+          h = h * (1 - o / a) + ((v + 23) * o) / a;
+          l = l * (1 - o / a) + ((v + 55) * o) / a;
+        }
+        if (f) {
+          let o = f * (0.62 + n * 0.00138);
+          a = a * (1 - o) + o;
+          const v = 190 + n * 0.25;
+          r = r * (1 - o / a) + (v * o) / a;
+          h = h * (1 - o / a) + ((v - 6) * o) / a;
+          l = l * (1 - o / a) + ((v + 9) * o) / a;
+        }
+        d[j] = r;
+        d[j + 1] = h;
+        d[j + 2] = l;
+        d[j + 3] = a * alpha[j + 3];
+      }
+    g.putImageData(
+      pixels,
+      0,
+      0,
+      box.x,
+      box.y,
+      box.right - box.x,
+      box.bottom - box.y,
+    );
   }
   function render(target) {
-    paint();
+    if (dirty) paint(dirty);
+    const box = lastTarget === target ? dirty : all;
+    dirty = null;
+    if (!box) return;
+    lastTarget = target;
+    const sx = target.width / W,
+      sy = target.height / H;
+    const x = Math.max(0, Math.floor((box.x - 1) * sx)),
+      y = Math.max(0, Math.floor((box.y - 1) * sy));
+    const width = Math.min(target.width, Math.ceil((box.right + 1) * sx)) - x;
+    const height =
+      Math.min(target.height, Math.ceil((box.bottom + 1) * sy)) - y;
     const ctx = target.getContext("2d");
-    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
+    ctx.clearRect(x, y, width, height);
     for (const src of [base, layer])
       ctx.drawImage(src, 0, 0, target.width, target.height);
+    ctx.restore();
   }
   const radius = [28, 25, 26, 21, 24, 32, 31, 23];
-  function stroke(x, y, tool) {
-    let r = radius[tool];
+  function toolRadius(tool, boosts = []) {
+    return (
+      radius[tool] *
+      (tool === 2 && boosts.includes("foam") ? Math.sqrt(1.25) : 1)
+    );
+  }
+
+  // A single eligibility check is shared by the brush and the guide.
+  function canUse(i, tool) {
+    const hair = z[i] === 0,
+      t = kind[i],
+      d = dirt[i],
+      f = foam[i],
+      w = wet[i];
+    switch (tool) {
+      case 0:
+        return f > 0 || (!hair && d > 0 && (t === 3 || (t === 0 && d < 155)));
+      case 1:
+        return d > 0 && !hair && (t === 0 || t === 3 || t === 5);
+      case 2:
+        return d > 0 && !hair && f < 255;
+      case 3:
+        return d > 0 && !hair && (t === 0 || t === 4 || (t === 2 && f > 0));
+      case 4:
+        return hair && d > 0;
+      case 5:
+        return !hair && !f && w > 0;
+      case 6:
+        return hair && !f && w > 0;
+      case 7:
+        return hair && !d && !w && !f && tangle[i] > 0;
+      default:
+        return false;
+    }
+  }
+  function target(i, st) {
+    if (st.finished || !canUse(i, st.next)) return false;
+    if (st.next === 2) return (kind[i] === 1 || kind[i] === 2) && !foam[i];
+    if (st.next === 3) return kind[i] !== 0;
+    if (st.next === 0) return foam[i] > 0;
+    return true;
+  }
+  function stroke(x, y, tool, boosts = []) {
+    const r = toolRadius(tool, boosts);
+    const boost =
+      tool === 1 && boosts.includes("soap")
+        ? 1.3
+        : tool === 4 && boosts.includes("shampoo")
+          ? 1.4
+          : tool === 5 && boosts.includes("towel")
+            ? 1.35
+            : 1;
+    let x0 = W,
+      y0 = H,
+      x1 = 0,
+      y1 = 0;
     for (
       let j = Math.max(0, Math.floor(y - r));
       j <= Math.min(H - 1, y + r);
@@ -272,62 +451,85 @@ function createWash(id, img) {
         k <= Math.min(W - 1, x + r);
         k++
       ) {
-        let i = j * W + k;
-        if (alpha[i * 4 + 3] < 100) continue;
-        let strength = Math.min(
+        const i = j * W + k;
+        if (!canUse(i, tool) || alpha[i * 4 + 3] < 100) continue;
+        const strength = Math.min(
           1,
           (1 - ((x - k) ** 2 + (y - j) ** 2) / r ** 2) * 1.6,
         );
         if (strength <= 0) continue;
-        let power = Math.ceil((strength * 112) / (1 + id * 0.085)),
-          hair = z[i] === 0,
-          t = kind[i];
+        const power = Math.ceil((strength * 112 * boost) / (1 + id * 0.085));
         const remove = (map, amount) =>
           (map[i] = Math.max(0, map[i] - Math.ceil(amount)));
         switch (tool) {
           case 0:
-            if (dirt[i] || foam[i] || wet[i])
-              wet[i] = Math.max(wet[i], strength * 255);
+            wet[i] = Math.max(wet[i], strength * 255);
             if (
-              !hair &&
-              (t === 3 ||
-                (t === 0 && dirt[i] < 155) ||
-                (t === 1 && foam[i] > 0))
+              z[i] !== 0 &&
+              (kind[i] === 3 ||
+                (kind[i] === 0 && dirt[i] < 155) ||
+                (kind[i] === 1 && foam[i] > 0))
             )
               remove(dirt, power * 1.4);
-            remove(foam, power);
+            // A thin film stays on softened oil until the last of the oil
+            // dissolves. A grazing stroke must not force a return to step 2.
+            if (kind[i] === 1 && dirt[i])
+              foam[i] = Math.max(1, foam[i] - power);
+            else remove(foam, power);
             break;
           case 1:
-            if (!hair && [0, 3, 5].includes(t))
-              remove(dirt, power * (foam[i] ? 2 : 1));
+            remove(dirt, power * (foam[i] ? 2 : 1));
             break;
           case 2:
-            if (!hair && dirt[i]) foam[i] = Math.min(255, foam[i] + power * 2);
+            foam[i] = Math.min(255, foam[i] + power * 2);
             break;
           case 3:
-            if (!hair && (t === 0 || t === 4 || (t === 2 && foam[i])))
-              remove(dirt, power * 1.3);
+            remove(dirt, power * 1.3);
             break;
           case 4:
-            if (hair && dirt[i]) {
-              foam[i] = Math.min(255, foam[i] + power * 2);
-              remove(dirt, power);
-            }
+            foam[i] = Math.min(255, foam[i] + power * 2);
+            remove(dirt, power);
             break;
           case 5:
-            if (!hair && !foam[i]) remove(wet, power * 2);
+            remove(wet, power * 2);
             break;
           case 6:
-            if (hair && !foam[i]) remove(wet, power * 1.5);
+            remove(wet, power * 1.5);
             break;
           case 7:
-            if (hair && !dirt[i] && !wet[i] && !foam[i]) tangle[i] = 0;
+            remove(tangle, power * 1.65);
             break;
         }
+        x0 = Math.min(k, x0);
+        x1 = Math.max(k, x1);
+        y0 = Math.min(j, y0);
+        y1 = Math.max(j, y1);
       }
+    if (x0 > x1) return false;
+    if (!dirty) dirty = { x: W, y: H, right: 0, bottom: 0 };
+    if (dirty !== all) {
+      dirty.x = Math.max(0, Math.min(x0 - 2, dirty.x));
+      dirty.y = Math.max(0, Math.min(y0 - 2, dirty.y));
+      dirty.right = Math.min(W, Math.max(x1 + 3, dirty.right));
+      dirty.bottom = Math.min(H, Math.max(y1 + 3, dirty.bottom));
+    }
+    return true;
   }
   const total = initial.reduce((a, b) => a + b);
   const hairTotal = tangle.reduce((a, b) => a + b);
+  const initialHair = original.reduce((n, v, i) => n + (z[i] === 0 ? v : 0), 0);
+  const maxima = [
+    0,
+    initial[0] - initialHair + initial[3] + initial[5],
+    initial[1] + initial[2],
+    initial[2] + initial[4],
+    initialHair,
+    0,
+    0,
+    hairTotal,
+  ];
+  const order = [1, 2, 3, 4, 0, 5, 6, 7];
+  const zoneWeights = new Float64Array(36);
   function status() {
     const left = new Float64Array(6),
       bare = new Float64Array(6);
@@ -398,7 +600,58 @@ function createWash(id, img) {
                   : !blown
                     ? 6
                     : 7;
+    // Each phase tracks the amount left, not the number of pointer events.
+    // Foaming and rinsing generate new work, so their peaks are measured live.
+    maxima[0] = Math.max(maxima[0], soap + left[1]);
+    maxima[5] = Math.max(maxima[5], water);
+    maxima[6] = Math.max(maxima[6], headWet);
+    const loads = [
+      soap + left[1],
+      left[0] + left[3] + left[5],
+      bare[1] + bare[2],
+      left[2] + left[4],
+      hair,
+      water,
+      headWet,
+      knots,
+    ];
+    const steps = order.filter(
+      (t) =>
+        (t !== 2 && t !== 3 && t !== 5) ||
+        maxima[t] > 0 ||
+        (t === 5 && maxima[2] > 0) ||
+        t === next,
+    );
+    const stepProgress = finished
+      ? 100
+      : Math.max(
+          0,
+          Math.min(
+            99,
+            Math.floor(100 * (1 - loads[next] / Math.max(1, maxima[next]))),
+          ),
+        );
+    const step = { next, finished };
+    zoneWeights.fill(0);
+    if (!finished)
+      for (let i = 0; i < N; i++) {
+        if (!target(i, step)) continue;
+        const weight =
+          next === 0
+            ? foam[i]
+            : next === 5 || next === 6
+              ? wet[i]
+              : next === 7
+                ? tangle[i]
+                : dirt[i];
+        zoneWeights[z[i] * 6 + kind[i]] += weight;
+      }
+    const winner = zoneWeights.indexOf(Math.max(...zoneWeights));
     return {
+      zone: Math.floor(winner / 6),
+      stain: winner % 6,
+      stepProgress,
+      steps,
       percent,
       next,
       finished,
@@ -425,5 +678,9 @@ function createWash(id, img) {
     kind,
     alpha,
     radius,
+    invalidate,
+    toolRadius,
+    target,
+    peaks: maxima,
   };
 }

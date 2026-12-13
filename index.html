@@ -1,59 +1,124 @@
 <!doctype html>
 <html lang="ru">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1, user-scalable=no"
-  />
-  <title>Отмой Альтушку</title
-  ><link rel="stylesheet" href="style.css" />
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#251e28" />
+    <title>Отмой Альтушку</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="extra.css" />
+  </head>
   <body>
     <main>
       <section id="gallery" aria-label="Коллекция">
-        <div id="before"></div>
-        <nav>
-          <button id="prev" aria-label="Назад">‹</button><span>ДО</span><b>⇣</b
-          ><span>ПОСЛЕ</span><button id="next" aria-label="Дальше">›</button>
+        <div class="panelHead">
+          Коллекция<button class="closePanel" aria-label="Закрыть коллекцию">
+            ×
+          </button>
+        </div>
+        <div id="before" aria-label="До мойки"></div>
+        <nav aria-label="Страницы коллекции">
+          <button id="prev" aria-label="Назад">‹</button>
+          <span>ДО</span><b aria-hidden="true">⇣</b><span>ПОСЛЕ</span>
+          <button id="next" aria-label="Дальше">›</button>
         </nav>
-        <div id="after"></div>
+        <div id="after" aria-label="После мойки"></div>
       </section>
-      <section id="room">
+
+      <section id="room" aria-label="Мойка">
         <header>
           <button id="options" aria-label="Настройки">⚙︎</button>
-          <div id="bar"><i></i><strong></strong></div>
+          <button id="bar" title="Показать пропущенные участки">
+            <i></i><strong></strong>
+          </button>
+          <button id="shop" title="Магазин" aria-label="Магазин">
+            <svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true">
+              <g
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 10 3 28 29 28 27 10Z M11 13V8a5 5 0 0 1 10 0v5" />
+              </g>
+              <path
+                d="m16 14 1.7 3.5 4 .5-2.9 2.8.7 4-3.5-2-3.5 2 .7-4-2.9-2.8 4-.5Z"
+                fill="currentColor"
+              />
+            </svg>
+            <span id="coins">0</span>
+          </button>
           <button id="pause" aria-label="Пауза">Ⅱ</button>
         </header>
-        <canvas id="model" width="460" height="1100"></canvas>
-        <div id="faces"></div>
+        <canvas
+          id="model"
+          width="460"
+          height="1100"
+          aria-label="Водите инструментом по пятнам"
+        ></canvas>
         <div id="badge"></div>
-        <div id="cursor"></div>
+        <div id="cursor" aria-hidden="true"></div>
         <output></output>
       </section>
+
+      <section id="guide" aria-label="Следующий шаг">
+        <div aria-live="polite">
+          <b id="stepTitle"></b>
+          <div id="stepText"></div>
+        </div>
+        <progress
+          id="stepProgress"
+          max="100"
+          value="0"
+          aria-label="Выполнение шага"
+        ></progress>
+        <button id="locate">Показать</button>
+      </section>
+
       <aside>
-        <article>
+        <article id="kit">
           <h2>Инструменты</h2>
           <div id="tools"></div>
           <div id="hint"></div>
         </article>
-        <article>
-          <h2>Типы загрязнений</h2>
-          <div id="stains"></div>
-        </article>
-        <article>
-          <h2>Задачи</h2>
-          <div id="tasks"></div>
-        </article>
+        <section id="journal" aria-label="Задачи и загрязнения">
+          <div class="panelHead">
+            Памятка<button class="closePanel" aria-label="Закрыть задачи">
+              ×
+            </button>
+          </div>
+          <article>
+            <h2>Типы загрязнений</h2>
+            <div id="stains"></div>
+          </article>
+          <article>
+            <h2>Задачи</h2>
+            <div id="tasks"></div>
+          </article>
+        </section>
       </aside>
+
+      <nav id="mobileNav" aria-label="Меню">
+        <button id="openGallery" aria-controls="gallery">Коллекция</button>
+        <button id="openTasks" aria-controls="journal">Задачи</button>
+        <button id="openHelp">Как играть</button>
+      </nav>
     </main>
     <dialog open>
       <h1>Отмой Альтушку</h1>
       Готовим мойку…
     </dialog>
-    <div id="rotate">Поверните устройство горизонтально</div>
     <script src="assets/sprites.js"></script>
     <script src="icons.js"></script>
     <script src="geometry.js"></script>
     <script src="wash.js"></script>
+    <script src="economy.js"></script>
     <script src="audio.js"></script>
+    <script src="shop.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

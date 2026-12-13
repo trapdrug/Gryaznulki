@@ -17,46 +17,67 @@ const sprites=Array(8).fill('data:image/svg+xml,'+encodeURIComponent(
 def layout(page):
     results = []
     for w, h in [(1920, 1080), (1536, 1024), (1280, 720), (1024, 768),
-                 (932, 430), (844, 390), (740, 360), (667, 375)]:
+                 (932, 430), (844, 390), (740, 360), (667, 375), (568, 320),
+                 (320, 568), (360, 640), (390, 844), (428, 926), (768, 1024)]:
         page.set_viewport_size({"width": w, "height": h})
-        issues = page.evaluate("""
+        mobile = w <= 960 or h <= 640 or h >= w
+        assert page.locator("#mobileNav").is_visible() == mobile
+        assert page.locator("#gallery").is_visible() != mobile
+        expect(page.locator("#guide")).to_be_visible()
+        expect(page.locator("#model")).to_be_visible()
+        cols = page.evaluate("getComputedStyle(document.querySelector('#tools')).gridTemplateColumns.split(' ').length")
+        assert cols == (4 if h > w else 2), (w, h, cols)
+        for panel in (["main", "Gallery", "Tasks"] if mobile else ["main"]):
+            if panel != "main":
+                page.tap("#open" + panel)
+                expect(page.locator(".closePanel:visible")).to_have_count(1)
+            issues = page.evaluate("""
           () => {
             const problems = [];
             for (const e of document.querySelectorAll(
-                'main,article,#tools button,#stains button,#tasks,#gallery,#hint,#badge'
+                'main,header,article,section,button,#model,#hint,#tasks,#badge,#stepText'
             )) {
                 const rect=e.getBoundingClientRect();
-                if (rect.left<0 || rect.top<0 || rect.bottom>innerHeight+1 ||
+                if (!rect.width) continue;
+                if ((e.tagName === "BUTTON" && (rect.width<44 || rect.height<44)) ||
+                    rect.left<0 || rect.top<0 || rect.bottom>innerHeight+1 ||
                     rect.right>innerWidth+1 || e.clientWidth+2<e.scrollWidth ||
                     e.clientHeight+2<e.scrollHeight) {
                     problems.push([e.id||e.innerText.slice(0,20),
-                        e.scrollWidth-e.clientWidth, e.scrollHeight-e.clientHeight]);
+                        rect.width, rect.height, e.scrollWidth-e.clientWidth,
+                        e.scrollHeight-e.clientHeight]);
                 }
             }
             return problems;
           }
         """)
-        if issues:
-            results.append((w, h, issues))
-    page.set_viewport_size({"width": 390, "height": 844})
-    expect(page.locator("#rotate")).to_be_visible()
+            if issues:
+                results.append((w, h, panel, issues))
+            if panel != "main":
+                page.tap(".closePanel:visible")
     page.set_viewport_size({"width": 1280, "height": 720})
-    expect(page.locator("#rotate")).not_to_be_visible()
+    expect(page.locator("#rotate, #faces")).to_have_count(0)
     return results
 
 
 def panels(page):
-    for selector, count in [("#before canvas", 4), ("#after canvas", 4),
-                            ("#faces canvas", 4), ("#tools button", 8),
+    for selector, count in [("#before img", 1), ("#after img", 0),
+                            ("#gallery button.locked:disabled", 7), ("#tools button", 8),
                             ("#stains button", 6), ("#tasks div", 5)]:
         expect(page.locator(selector)).to_have_count(count)
-    original = page.locator("#after").inner_text()
     badge = page.locator("#badge").inner_text()
     page.click("#next")
-    assert original != page.locator("#after").inner_text()
+    expect(page.locator("#gallery img")).to_have_count(0)
+    expect(page.locator("#gallery button.locked:disabled")).to_have_count(8)
+    for tile in page.locator("#gallery button.locked").all():
+        expect(tile).to_have_text("?")
+        assert not tile.get_attribute("title")
     expect(page.locator("#badge")).to_have_text(badge, use_inner_text=True)
     page.click("#prev")
-    expect(page.locator("#after")).to_have_text(original, use_inner_text=True)
+    expect(page.locator("#before img")).to_have_count(1)
+    expect(page.locator("#stepTitle")).to_contain_text("Губка")
+    expect(page.locator("#stepText")).not_to_be_empty()
+    expect(page.locator("#tools .suggested")).to_have_text("Губка")
     cursors, hints, descriptions = set(), set(), set()
     for i in range(8):
         tool = page.locator("#tools button").nth(i)
@@ -64,15 +85,17 @@ def panels(page):
         expect(tool).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#tools .selected")).to_have_count(1)
         hints.add(page.locator("#hint").inner_text())
-        cursors.add(page.locator("#cursor").inner_html())
+        cursors.add(page.locator("#cursor path").last.get_attribute("d"))
     assert len(cursors) == len(hints) == 8
     for i in range(6):
         page.locator("#stains button").nth(i).hover()
         expect(page.locator("output")).to_be_visible()
         descriptions.add(page.locator("output").inner_text())
     assert len(descriptions) == 6
-    page.click("#bar")
+    page.click("#locate")
     expect(page.locator("output")).to_be_visible()
+    page.wait_for_function("getComputedStyle(document.querySelector('#glow')).opacity > 0")
+    assert page.locator("#model").bounding_box() == page.locator("#glow").bounding_box()
     page.keyboard.press("2")
     expect(page.locator("#tools .selected")).to_have_text("Губка")
 
@@ -83,14 +106,36 @@ def options(page):
         page.locator("dialog button").filter(has_text=name).click()
         expect(page.locator("dialog button").filter(has_text=name)).to_contain_text("выкл")
     page.get_by_text("Вернуться", exact=True).click()
+    expect(page.locator("#locate")).to_be_hidden()
+    expect(page.locator("#tools .suggested")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator("dialog h1")).to_have_text("Пауза")
     page.keyboard.press("1")
     expect(page.locator("#tools .selected")).to_have_text("Губка")
-    page.get_by_text("Как играть", exact=True).click()
+    page.locator("dialog").get_by_text("Как играть", exact=True).click()
     expect(page.locator("dialog h1")).to_have_text("Как играть")
     page.keyboard.press("Escape")
     expect(page.locator("dialog")).not_to_be_visible()
+
+
+def mobile_menus(page):
+    for width, height in [(390, 844), (740, 360)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.tap("#openHelp")
+        expect(page.locator("dialog h1")).to_have_text("Как играть")
+        page.get_by_text("Понятно").tap()
+        page.tap("#openTasks")
+        page.locator("#stains button").first.tap()
+        expect(page.locator("output")).to_contain_text("губка")
+        page.tap("#journal .closePanel")
+        page.tap("#shop")
+        expect(page.locator("dialog h1")).to_have_text("Магазин")
+        expect(page.locator(".shopTabs button")).to_have_count(2)
+        page.locator(".shopTabs button").last.tap()
+        expect(page.locator("#products [data-sku]").first).to_be_visible()
+        page.tap("#leaveShop")
+        expect(page.locator("dialog")).not_to_be_visible()
+    page.set_viewport_size({"width": 1280, "height": 720})
 
 
 def gestures(page):
@@ -107,16 +152,21 @@ def gestures(page):
     page.click("#pause")
     page.get_by_text("Продолжить", exact=True).click()
     assert page.evaluate("st.percent") == after_mouse
-    page.set_viewport_size({"width": 844, "height": 390})
-    page.locator("#tools button").nth(1).tap()
-    area = page.locator("#model").bounding_box()
     session = page.context.new_cdp_session(page)
-    for i in range(15):
-        point = {"x": area["x"] + area["width"] * .43,
-                 "y": area["y"] + area["height"] * (.56 + .024 * i)}
-        session.send("Input.dispatchTouchEvent", {
-            "type": "touchMove" if i else "touchStart", "touchPoints": [point]})
-    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    for width, height, side in [(844, 390, -1), (390, 844, 1)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.locator("#tools button").nth(1).tap()
+        area = page.locator("#model").bounding_box()
+        before = page.evaluate("st.percent")
+        for i in range(15):
+            point = {"x": area["x"] + area["width"] * .5 + side * area["height"] * .065,
+                     "y": area["y"] + area["height"] * (.56 + .024 * i)}
+            session.send("Input.dispatchTouchEvent", {
+                "type": "touchMove" if i else "touchStart", "touchPoints": [point]})
+        assert page.locator("#cursor.touch").evaluate("e => getComputedStyle(e).borderWidth === '0px'")
+        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function("before => st.percent > before && !drag", arg=before)
+        expect(page.locator("#cursor")).to_be_hidden()
     session.detach()
     page.wait_for_function("before => st.percent > before && !drag", arg=after_mouse)
     after_touch = page.evaluate("st.percent")
@@ -149,10 +199,10 @@ with sync_playwright() as pw:
     overflow = layout(p)
     print("Overflow:", overflow)
     panels(p)
+    mobile_menus(p)
     options(p)
     gestures(p)
     assert not errors, errors
     assert not overflow, overflow
     print("UI checks passed")
     browser.close()
-

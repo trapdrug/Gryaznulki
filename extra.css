@@ -1,0 +1,228 @@
+#glow {
+  pointer-events: none;
+  position: absolute;
+  object-fit: contain;
+  opacity: 0;
+  filter: blur(3px) drop-shadow(0 0 4px #f7a4c7);
+}
+#cursor {
+  border: none;
+  z-index: 2;
+}
+#locate[hidden] {
+  display: none;
+}
+#stepTitle::after {
+  content: attr(data-percent);
+  color: #dec5d6;
+  font-size: 0.85em;
+  margin-left: 0.55em;
+  font-variant-numeric: tabular-nums;
+}
+#room[data-theme="violet"] {
+  background-image:
+    linear-gradient(#22172444, #34233611), url(assets/violet.webp);
+}
+#room[data-theme="neon"] {
+  background-image:
+    linear-gradient(#16112344, #34233611), url(assets/neon.webp);
+}
+#tools .boost {
+  position: absolute;
+  top: 3%;
+  left: 5%;
+  color: #ffda90;
+  text-shadow: 0 1px 5px #4f2535;
+  font-size: 16px;
+}
+.store[open] {
+  width: min(94vw, 540px);
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 16px;
+  text-align: left;
+  overflow: hidden;
+  background: radial-gradient(ellipse at top left, #593c53, #251c29 72%);
+}
+.store h1 {
+  font-size: clamp(21px, 4dvh, 29px);
+  margin: 0;
+}
+.store .purse,
+.reward {
+  font-weight: bold;
+  color: #f5cd91;
+}
+.store button {
+  margin: 0;
+  width: auto;
+  padding: 6px 12px;
+  font-weight: bold;
+}
+.store #leaveShop {
+  font: 26px/1 Arial;
+  width: 44px;
+  background: #302334;
+}
+.store button:disabled {
+  background: #352739;
+  color: #ad98a9;
+  filter: none;
+}
+.store .shopTabs,
+.store .shopInfo,
+#products,
+#receipt {
+  grid-column: 1/-1;
+}
+.shopTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.shopTabs button[aria-pressed="false"] {
+  background: #35273a;
+  border: 1px solid #6b5267;
+}
+.shopTabs button[aria-pressed="true"] {
+  background: #97466b;
+  color: #fff4f7;
+  border: 1px solid #e482ac;
+}
+.store .shopInfo,
+.store #receipt {
+  margin: 0;
+  color: #e3bacd;
+  font-size: 14px;
+  min-height: 18px;
+}
+#products {
+  overflow-y: auto;
+  align-self: stretch;
+  scrollbar-color: #9b617f #302234;
+  scrollbar-width: thin;
+}
+#products > div {
+  display: grid;
+  grid-template-columns: 16% 1fr auto;
+  align-items: center;
+  gap: 10px;
+  background: #281d2c99;
+  border: 1px solid #715268;
+  padding: 9px;
+  border-radius: 12px;
+}
+#products > div + div {
+  margin-top: 7px;
+}
+.productArt svg,
+.productArt img {
+  width: 100%;
+  height: auto;
+  max-height: 76px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: 90% 30%;
+}
+.productText,
+.actions {
+  display: grid;
+  gap: 4px;
+}
+.productText {
+  line-height: 1.2;
+}
+.productText span {
+  font-size: 14px;
+  color: #d4bdcb;
+}
+.productText small {
+  color: #f5b5ca;
+  font-size: 13px;
+}
+.actions button {
+  font-size: 14px;
+  min-width: 78px;
+  background: #71455f;
+}
+.actions button[data-action="buy"]:enabled {
+  color: #ffe3a3;
+}
+.actions button[data-action="use"]:enabled {
+  background: #63547a;
+}
+.compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+}
+.compare span {
+  font-size: 30px;
+  color: #ffc1d9;
+}
+.result .reward {
+  margin-top: 1dvh;
+}
+.result p {
+  font-size: 15px;
+  margin: 1dvh 0;
+}
+.result img {
+  height: min(45dvh, 86vw);
+}
+@media (max-width: 440px) {
+  .store[open] {
+    padding: 10px;
+    gap: 6px;
+  }
+  .store button {
+    padding: 5px 7px;
+    font-size: 14px;
+  }
+  #products > div {
+    padding: 7px;
+    gap: 7px;
+    grid-template-columns: 14% 1fr auto;
+  }
+  .productText b {
+    font-size: 14px;
+  }
+  .productText span,
+  .store .shopInfo {
+    font-size: 13px;
+  }
+}
+@media (max-height: 500px) {
+  .store[open] {
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .store .shopInfo {
+    display: none;
+  }
+  .store[open] {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .result img {
+    height: 36dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result .reward {
+    animation: payout 0.45s ease-out;
+  }
+  @keyframes payout {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
