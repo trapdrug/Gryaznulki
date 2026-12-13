@@ -293,6 +293,7 @@
 }
 #session {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 2px 3%;
@@ -417,6 +418,30 @@
     display: none;
   }
 }
+/* Keep bonus and combo above the tools without resizing the canvas
+   when a counter appears or disappears. Short landscape screens have
+   spare space beside the sprite instead. */
+@media (min-height: 541px), (max-width: 534px) {
+  #tools {
+    padding-top: 64px;
+  }
+  #challenge,
+  #streak {
+    inset: 0 2px auto;
+    padding: 3px 1px;
+    font-size: clamp(10px, 1.15cqh, 13px);
+    line-height: 1.1;
+  }
+  #challenge {
+    grid-column: 3;
+  }
+  #streak {
+    grid-column: 1;
+  }
+  #streak b {
+    font-size: 1.3em;
+  }
+}
 #notices {
   right: 2%;
   top: 26%;
@@ -461,9 +486,11 @@
   #listen {
     font-size: 13px;
   }
-  #challenge,
-  #streak {
-    font-size: 11px;
+  #badge b {
+    display: block;
+  }
+  #badge b:after {
+    content: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

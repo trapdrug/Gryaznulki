@@ -40,10 +40,31 @@
       <section id="room" aria-label="Мойка">
         <header>
           <button id="options" aria-label="Настройки">⚙︎</button>
-          <button id="bar" title="Показать пропущенные участки">
-            <i></i
-            ><span id="marks" aria-hidden="true"><i></i><i></i><i></i></span
-            ><strong></strong>
+          <div id="badge"></div>
+          <button
+            id="song"
+            aria-label="Музыка"
+            aria-pressed="false"
+            title="Включить песню с 0:36"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              aria-hidden="true"
+              fill="currentColor"
+            >
+              <path d="M9 17V5l12-3v13h-2V7L11 9v8z" />
+              <ellipse cx="7" cy="17" rx="4" ry="3" />
+              <ellipse cx="17" cy="15" rx="4" ry="3" />
+              <path
+                class="slash"
+                d="M3 3L21 21"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+              />
+            </svg>
           </button>
           <button id="shop" title="Магазин" aria-label="Магазин">
             <span class="shopLabel">Магазин</span>
@@ -74,31 +95,10 @@
         ></canvas>
         <div id="tools" role="group" aria-label="Инструменты"></div>
         <div id="session">
-          <div id="badge"></div>
-          <button
-            id="song"
-            aria-label="Музыка"
-            aria-pressed="false"
-            title="Включить песню с 0:36"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="26"
-              height="26"
-              aria-hidden="true"
-              fill="currentColor"
-            >
-              <path d="M9 17V5l12-3v13h-2V7L11 9v8z" />
-              <ellipse cx="7" cy="17" rx="4" ry="3" />
-              <ellipse cx="17" cy="15" rx="4" ry="3" />
-              <path
-                class="slash"
-                d="M3 3L21 21"
-                stroke="currentColor"
-                stroke-width="2.6"
-                stroke-linecap="round"
-              />
-            </svg>
+          <button id="bar" title="Показать пропущенные участки">
+            <i></i
+            ><span id="marks" aria-hidden="true"><i></i><i></i><i></i></span
+            ><strong></strong>
           </button>
           <button
             type="button"

@@ -7,7 +7,7 @@ const sound = (() => {
     songBuffer,
     song,
     songRequest = 0,
-    musicVolume = 0.35;
+    musicVolume = 1;
   let voiceBuffer,
     voiceGain,
     voice,

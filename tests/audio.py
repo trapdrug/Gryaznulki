@@ -94,11 +94,12 @@ def test_audio(browser, mobile):
     click = p.tap if mobile else p.click
     assert p.evaluate("!probe.music.length && !probe.voices.length")
     click("#options")
+    assert p.locator("#music").input_value() == "100"
     assert p.evaluate("!probe.music.length")
     p.keyboard.press("Escape")
     assert p.locator("#song .slash").is_visible()
     click("#song")
-    p.wait_for_function("probe.music.length === 1 && probe.gain() > .15")
+    p.wait_for_function("probe.music.length === 1 && probe.gain() > .47")
     assert not p.locator("#song .slash").is_visible()
     assert p.evaluate("""() => {
         const loop = probe.music[0];
@@ -119,7 +120,7 @@ def test_audio(browser, mobile):
     change_music(70)
     p.wait_for_function("probe.gain() > .33 && probe.rms() > .02")
     full = p.evaluate("probe.gain()")
-    assert abs(full - 2*default_gain) < .04
+    assert abs(full - .7 * default_gain) < .04
     p.evaluate("sound.zone(3); sound.celebrate()")
     assert p.evaluate("probe.chimes") >= 9
     p.locator("dialog button").filter(has_text="Звук").click()

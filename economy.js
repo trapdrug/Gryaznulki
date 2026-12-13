@@ -132,7 +132,7 @@ function createEconomy() {
       ? Math.max(0, Math.min(1, old.music))
       : source?.volume === false
         ? 0
-        : 0.35,
+        : 1,
     guide: source?.guide !== false,
     cycle: count(old.cycle),
     order: done.slice(0, 8).concat(tail, shuffle(missing), 8),

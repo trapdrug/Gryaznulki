@@ -28,12 +28,23 @@ def layout(page):
         model = page.locator("#model").bounding_box()
         assert abs(model["x"] + model["width"] / 2 - w / 2) < 1, (w, h)
         buttons = [b.bounding_box() for b in page.locator("#tools button").all()]
+        assert len(buttons) == 8
+        for selector in ("#bar", "#guide", "#hint", "#stepProgress"):
+            assert page.locator(selector).bounding_box()["y"] >= model["y"] + model["height"] - 1
         for left, right in zip(buttons[:4], buttons[4:]):
+            assert abs(left["width"] - right["width"]) < 1
+            assert abs(left["height"] - right["height"]) < 1
+            assert right["x"] >= model["x"] + model["width"] - 1
             assert left["x"] + left["width"] <= model["x"]
             assert abs(left["x"] + right["x"] + right["width"] - w) < 1
             assert left["y"] == right["y"]
-        gaps = [b["y"] - a["y"] for a, b in zip(buttons, buttons[1:4])]
+        gaps = [b["y"] - a["y"] - a["height"] for a, b in zip(buttons, buttons[1:4])]
         assert min(gaps) > 0 and max(gaps) - min(gaps) < 1
+        if (w, h) in [(320, 568), (390, 844), (568, 320), (844, 390)]:
+            for tool in page.locator("#tools button").all():
+                tool.tap()
+                expect(tool).to_have_attribute("aria-pressed", "true")
+            page.locator("#tools button").nth(1).tap()
         for panel in (["main", "Gallery", "Tasks"] if mobile else ["main"]):
             if panel != "main":
                 page.tap("#open" + panel)
@@ -72,6 +83,9 @@ def panels(page):
                             ("#gallery button.locked:disabled", 7), ("#tools button", 8),
                             ("#stains button", 6), ("#tasks div", 5)]:
         expect(page.locator(selector)).to_have_count(count)
+    expect(page.locator("#tools button")).to_have_text([
+        "Душ", "Губка", "Пена", "Щётка", "Шампунь", "Полотенце", "Фен", "Расчёска"
+    ])
     badge = page.locator("#badge").inner_text()
     page.click("#next")
     expect(page.locator("#gallery img")).to_have_count(0)
@@ -151,9 +165,12 @@ def gestures(page):
     y = area["y"] + area["height"] * 0.3
     page.mouse.move(x, y)
     expect(page.locator("#cursor")).to_be_visible()
-    page.mouse.down()
-    page.mouse.move(x, y + area["height"] * 0.2, steps=14)
-    page.mouse.up()
+    # A single pass may clear less than one displayed percent.
+    for _ in range(3):
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y + area["height"] * 0.35, steps=14)
+        page.mouse.up()
     page.wait_for_function("st.percent > 0 && !drag")
     after_mouse = page.evaluate("st.percent")
     page.click("#pause")
@@ -165,13 +182,14 @@ def gestures(page):
         page.locator("#tools button").nth(1).tap()
         area = page.locator("#model").bounding_box()
         before = page.evaluate("st.percent")
-        for i in range(15):
-            point = {"x": area["x"] + area["width"] * .5 + side * area["height"] * .065,
-                     "y": area["y"] + area["height"] * (.56 + .024 * i)}
-            session.send("Input.dispatchTouchEvent", {
-                "type": "touchMove" if i else "touchStart", "touchPoints": [point]})
-        assert page.locator("#cursor.touch").evaluate("e => getComputedStyle(e).borderWidth === '0px'")
-        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        for _ in range(3):
+            for i in range(15):
+                point = {"x": area["x"] + area["width"] * .5 + side * area["height"] * .065,
+                         "y": area["y"] + area["height"] * (.56 + .024 * i)}
+                session.send("Input.dispatchTouchEvent", {
+                    "type": "touchMove" if i else "touchStart", "touchPoints": [point]})
+            assert page.locator("#cursor.touch").evaluate("e => getComputedStyle(e).borderWidth === '0px'")
+            session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_function("before => st.percent > before && !drag", arg=before)
         expect(page.locator("#cursor")).to_be_hidden()
     session.detach()

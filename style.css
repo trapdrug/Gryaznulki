@@ -26,7 +26,7 @@ body {
 }
 main {
   width: min(100%, 174dvh);
-  height: min(100%, 72vw);
+  height: min(100%, 85vw);
   position: relative;
   display: grid;
   grid-template-areas: "gallery room gear" "gallery guide gear" "gallery hint gear";
@@ -721,11 +721,11 @@ dialog img {
     display: contents;
   }
   #room {
-    --rail: clamp(64px, 18cqw, 100px);
+    --rail: clamp(62px, 16cqw, 100px);
   }
   #tools button {
     border-radius: 9px;
-    font-size: clamp(10px, 2.8vw, 14px);
+    font-size: clamp(10px, 2.55vw, 14px);
     padding: 1px;
     margin-inline: 2px;
   }
@@ -824,7 +824,7 @@ dialog img {
     letter-spacing: 0.12em;
   }
 }
-@media (max-height: 490px) {
+@media (max-height: 540px) and (min-width: 535px) {
   #room {
     --rail: clamp(64px, 14cqw, 100px);
   }
