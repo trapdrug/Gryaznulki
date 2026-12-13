@@ -221,6 +221,7 @@ function bindUI() {
   for (const el of document.querySelectorAll(".closePanel"))
     el.onclick = () => panel();
   window.onkeydown = (e) => {
+    if ($("#studio")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       if (st.finished) return;
@@ -237,7 +238,7 @@ function bindUI() {
       choose(+e.key - 1);
   };
   window.onblur = () => {
-    if (state && !modal.open && !st.finished) pause();
+    if (state && !modal.open && !st.finished && !$("#studio")) pause();
   };
   window.onresize = () => {
     stopHelp();
@@ -337,7 +338,8 @@ function gallery(p) {
               (profile.stars.includes(id) ? " ★" : " ✓") +
               "</small>"
           : "",
-        () => tip(nickname(id) + (passed ? " · Готово" : " · Сейчас в мойке")),
+        () =>
+          passed ? openStudio(id) : tip(nickname(id) + " · Сейчас в мойке"),
         nickname(id) + (row === "before" ? " · До" : " · После"),
       );
       const img = new Image();
@@ -345,6 +347,7 @@ function gallery(p) {
       img.alt = names[id];
       img.draggable = false;
       b.prepend(img);
+      if (passed) b.title = "Пачкать и смывать · " + names[id];
       b.classList.toggle("selected", id === state.id);
     }
   }
@@ -484,6 +487,7 @@ function victory() {
       : [[unlock ? "К финалу" : "Дальше", advance]],
     "result",
   );
+  if (final) button(modal, "Коллекция", () => openStudio());
   if (unlock || final) {
     if (reward) sound.celebrate();
     fx.confetti(modal);

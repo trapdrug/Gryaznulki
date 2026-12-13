@@ -94,6 +94,9 @@ def check_gallery(p, index):
         if index > 0 and expected == 0:
             previous = snapshot(p)
             p.locator("#after button").first.click()
+            p.wait_for_selector("#studio canvas")
+            p.keyboard.press("Escape")
+            p.wait_for_selector("#studio", state="detached")
             assert previous == snapshot(p)
         p.click("#next")
 
@@ -155,6 +158,16 @@ def play(p):
     assert snapshot(p)["profile"]["done"] == order
     reload_and_compare(p)
     assert p.locator("dialog.result[open] .reward").count() == 0
+    previous = snapshot(p)
+    p.locator("dialog.result").get_by_text("Коллекция", exact=True).click()
+    guests = p.locator(".guestGrid button")
+    assert guests.count() == 9
+    guests.last.click()
+    p.locator("#studio canvas").click()
+    assert p.evaluate("!!localStorage.getItem('gallery-mud-v1-8')")
+    p.get_by_text("← Коллекция").click()
+    p.get_by_text("К итогам").click()
+    assert previous == snapshot(p)
     p.get_by_role("button", name="Начать заново", exact=True).click()
     s = snapshot(p)
     profile = s["profile"]

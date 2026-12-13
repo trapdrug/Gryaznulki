@@ -48,6 +48,11 @@ def verify(browser, mobile):
         for j in range(3):
             for k in range(steps):
                 move(x+(-1)**j*radius*(2*(k+1)/steps-1))
+            # Chrome can deliver a coalesced touch move after the next frame.
+            if mobile:
+                p.wait_for_function(
+                    "target => drag && Math.abs(drag.x - target) < 1",
+                    arg=p.evaluate('testIndex % W') + (-1)**j * 42, timeout=2000)
             current = amount()
             assert current==max(0,d-(j+1)*((d+2)//3)), (mobile, steps, values, current)
             values.append(current)

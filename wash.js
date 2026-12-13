@@ -189,7 +189,7 @@ function levelSpots(id, level, alpha, z) {
   return spots.reverse();
 }
 
-function createWash(id, img, level = id) {
+function createWash(id, img, level = id, freePaint = false) {
   const base = canvas(460, 1100),
     b = base.getContext("2d");
   const s = Math.min(450 / img.width, 1080 / img.height);
@@ -326,6 +326,11 @@ function createWash(id, img, level = id) {
     initial[type] += dirt[i];
     initialZones[area] += dirt[i];
   }
+  if (freePaint) {
+    kind.fill(0);
+    dirt.fill(0);
+    tangle.fill(0);
+  }
   const original = dirt.slice(),
     baseline = byte(),
     softDirt = byte(),
@@ -359,12 +364,13 @@ function createWash(id, img, level = id) {
           n = grain[i],
           f = softFoam[i] / 255,
           w = softWet[i] / 255,
-          k =
-            (0.44 * dirt[i] +
-              0.56 *
-                original[i] *
-                Math.min(1, softDirt[i] / Math.max(1, baseline[i]))) /
-            255;
+          k = freePaint
+            ? softDirt[i] / 255
+            : (0.44 * dirt[i] +
+                0.56 *
+                  original[i] *
+                  Math.min(1, softDirt[i] / Math.max(1, baseline[i]))) /
+              255;
         let a = k * (t === 0 ? 0.68 : t === 3 ? 0.5 : 0.84),
           color = colors[t],
           light = (crust[i] - 129) * 0.35 + (n - 120) * 0.095;
