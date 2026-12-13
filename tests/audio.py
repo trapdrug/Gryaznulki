@@ -38,10 +38,14 @@ observe(AudioNode.prototype, "connect", (n, to) => {
 });
 observe(AudioBufferSourceNode.prototype, "start", (node, when, offset) => {
   if (node.context instanceof OfflineAudioContext) return;
-  if (node.loop) probe.music.push(node);
+  if (node.loop) {
+    probe.music.push(node);
+    node.startOffset = offset;
+  }
   else if (node.buffer.duration > 180) probe.voices.push({node, offset});
 });
 observe(AudioBufferSourceNode.prototype, "stop", node => {
+  if (node.loop) node.stopped = true;
   const v = probe.voices.find(item => item.node === node);
   if (v) v.stopped = true;
 });
@@ -90,21 +94,21 @@ def test_audio(browser, mobile):
     click = p.tap if mobile else p.click
     assert p.evaluate("!probe.music.length && !probe.voices.length")
     click("#options")
+    assert p.evaluate("!probe.music.length")
+    p.keyboard.press("Escape")
+    assert p.locator("#song .slash").is_visible()
+    click("#song")
     p.wait_for_function("probe.music.length === 1 && probe.gain() > .15")
+    assert not p.locator("#song .slash").is_visible()
     assert p.evaluate("""() => {
         const loop = probe.music[0];
         probe.monitor(probe.links.get(loop));
-        for (let i=0; i<loop.buffer.numberOfChannels; i++) {
-            const channel = loop.buffer.getChannelData(i);
-            const start = Math.round(loop.buffer.sampleRate * loop.loopStart);
-            const end = Math.round(loop.buffer.sampleRate * loop.loopEnd);
-            if (Math.abs(channel[start] - channel[end-1]) > .04) return false;
-        }
-        return loop.loop && loop.loopEnd-loop.loopStart === 64 &&
-               loop.loopEnd < loop.buffer.duration && loop.context.state === "running";
+        return loop.loop && loop.startOffset === 36 && loop.loopStart === 36 &&
+               loop.loopEnd === loop.buffer.duration && loop.context.state === "running";
     }""")
     p.wait_for_function("probe.rms() > .01")
     default_gain = p.evaluate("probe.gain()")
+    click("#options")
 
     def change_music(n):
         p.locator("#music").fill(str(n))
@@ -170,8 +174,15 @@ def test_audio(browser, mobile):
     p.evaluate("probe.music[0].playbackRate.value = 1")
     p.wait_for_function("probe.rms() > .02")
     assert p.evaluate("probe.music.length === 1")
+    click("#song")
+    assert p.locator("#song .slash").is_visible()
+    p.wait_for_function("probe.music[0].stopped && probe.rms() < .0001")
+    click("#song")
+    p.wait_for_function("probe.music.length === 2 && probe.music[1].startOffset === 36 && probe.rms() > .01")
     p.reload()
     p.wait_for_selector("#tools .selected")
+    assert p.locator("#song .slash").is_visible()
+    click("#song")
     click("#options")
     assert p.locator("#music").input_value() == "70"
     assert p.evaluate("!volume && !probe.voices.length")
@@ -187,6 +198,8 @@ def test_audio(browser, mobile):
 
 
 if __name__ == "__main__":
+    song = (ROOT / "assets" / "song.js").read_text(encoding="ascii").split('"')[1]
+    assert hashlib.sha256(base64.b64decode(song)).hexdigest() == "97fafa540f8db50c1b2fd2382aee4c35fe4a99095c8de488e240352f9d40ec24"
     voice = (ROOT / "assets" / "voice.js").read_text(encoding="ascii").split('"')[1]
     assert hashlib.sha256(base64.b64decode(voice)).hexdigest() == VOICE_SHA256
     with sync_playwright() as pw:

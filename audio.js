@@ -4,7 +4,9 @@ const sound = (() => {
     noise,
     output,
     musicBus,
-    musicStarted = false,
+    songBuffer,
+    song,
+    songRequest = 0,
     musicVolume = 0.35;
   let voiceBuffer,
     voiceGain,
@@ -28,20 +30,27 @@ const sound = (() => {
     );
   }
 
-  async function playMusic() {
-    musicStarted = true;
+  async function setSong(enabled) {
+    const token = ++songRequest;
+    song?.stop();
+    song = null;
+    if (!enabled) return;
     try {
-      const buffer = await decode(nightMp3);
+      if (!unlock()) throw Error("Web Audio unavailable");
+      songBuffer ??= decode(songMp3);
+      const buffer = await songBuffer;
+      if (token !== songRequest) return;
       const loop = audio.createBufferSource();
       loop.buffer = buffer;
       loop.loop = true;
-      // Exactly 32 bars. The wrapped MP3 starts on a quiet seam before beat 1.
-      loop.loopStart = 0.28;
-      loop.loopEnd = loop.loopStart + 64;
+      loop.loopStart = 36;
+      loop.loopEnd = buffer.duration;
       loop.connect(musicBus);
       loop.start(0, loop.loopStart);
+      song = loop;
     } catch (error) {
-      console.warn("Не удалось запустить музыку", error);
+      songBuffer = null;
+      if (token === songRequest) throw error;
     }
   }
 
@@ -68,7 +77,6 @@ const sound = (() => {
     }
     if (audio.state === "suspended" || audio.state === "interrupted")
       audio.resume().catch(() => {}); // Retry on the next gesture.
-    if (musicVolume > 0 && !musicStarted) playMusic();
     return true;
   }
 
@@ -266,6 +274,7 @@ const sound = (() => {
 
   return Object.assign(effect, {
     music,
+    setSong,
     voice: playVoice,
     stopVoice,
     zone,

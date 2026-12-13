@@ -36,6 +36,9 @@ function openStudio(id) {
   const title = dialog.querySelector("h1");
   title.textContent = names[id];
   const surface = dialog.querySelector("canvas");
+  const hint = document.createElement("div");
+  hint.className = "studioHint";
+  surface.before(hint);
   const controls = dialog.querySelector(".brushes");
   let erase = false,
     pointer = null,
@@ -43,6 +46,9 @@ function openStudio(id) {
     frame = 0;
   function selectTool(rinse) {
     erase = rinse;
+    hint.textContent = erase
+      ? "Проведи по грязи, чтобы смыть её"
+      : "Води пальцем или мышью по героине";
     paint.setAttribute("aria-pressed", String(!erase));
     water.setAttribute("aria-pressed", String(erase));
   }

@@ -646,7 +646,8 @@ dialog img {
   }
   header {
     gap: 5px;
-    padding: 2px 6px;
+    /* Leave room for Chrome's touch target expansion above the canvas. */
+    padding: 2px 6px 9px;
   }
   header button {
     font-size: 23px;

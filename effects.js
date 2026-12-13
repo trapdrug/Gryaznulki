@@ -159,7 +159,8 @@ function startRun(w, status) {
   $("#notices").replaceChildren();
   challenge.hidden =
     status.finished || status.zones.some(Boolean) || profile.progress.star;
-  challenge.innerHTML = "★ Сначала<b>" + zones[goal] + " · +10</b>";
+  challenge.innerHTML =
+    "★ Бонус +10<b>Сначала " + zones[goal].toLowerCase() + "</b>";
   let remainder = 0,
     last = 0,
     expiry;

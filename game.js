@@ -91,7 +91,7 @@ function locationHint() {
   ];
   return [
     (st.stain === 1 ? "Смой масло и пену " : "Смой пену ") + place + ".",
-    "Сотри " + spot + " " + place + ".",
+    "Протри " + spot + " " + place + " губкой три раза.",
     "Покрой пеной " + spot + " " + place + ".",
     "Ототри " + spot + " " + place + ".",
     "Помассируй волосы с шампунем.",
@@ -102,6 +102,7 @@ function locationHint() {
 }
 function describeStep() {
   const visible = profile.guide && !st.finished;
+  $("#guidePrompt").hidden = !visible;
   Array.from($("#tools").children).forEach((el, i) =>
     el.classList.toggle("suggested", visible && i === st.next),
   );
@@ -118,8 +119,8 @@ function describeStep() {
   const text = st.finished
     ? "Готово! Все задачи выполнены."
     : visible
-      ? !st.percent && !st.stepProgress && st.next === 1
-        ? "Проведи губкой по пятну три раза."
+      ? selected !== st.next
+        ? "Выбери «" + tools[st.next] + "». " + locationHint()
         : locationHint()
       : hints[selected];
   if ($("#stepTitle").textContent !== title)
@@ -139,7 +140,7 @@ const glow = canvas(W, H);
 glow.id = "glow";
 glow.setAttribute("aria-hidden", "true");
 model.after(glow);
-function locate() {
+function locate(announce = true) {
   if (!profile.guide || modal.open || st.finished || main.dataset.panel) return;
   const ctx = glow.getContext("2d");
   const mask = ctx.createImageData(W, H);
@@ -155,7 +156,7 @@ function locate() {
       : [0, 0.38, 0.16, 0.38, 0].map((opacity) => ({ opacity })),
     { duration: 2100 },
   );
-  tip(tools[st.next] + " · " + locationHint(), 1900);
+  if (announce) tip(tools[st.next] + " · " + locationHint(), 1900);
 }
 function stopHelp() {
   clearTimeout(stuckTimer);
@@ -198,6 +199,23 @@ function wrongTool(point) {
 }
 function bindUI() {
   sound.music(profile.music);
+  const song = $("#song");
+  function showSong(on) {
+    song.setAttribute("aria-pressed", String(on));
+    song.title = on ? "Выключить песню" : "Включить песню с 0:36";
+  }
+  song.onclick = async () => {
+    const on = song.getAttribute("aria-pressed") !== "true";
+    showSong(on);
+    try {
+      if (on && !profile.music)
+        tip("Громкость музыки на нуле. Измени её в настройках.");
+      await sound.setSong(on);
+    } catch {
+      showSong(false);
+      tip("Не удалось запустить песню.");
+    }
+  };
   listen.onclick = async () => {
     if (!(await sound.voice())) tip("Не удалось запустить запись.");
   };
@@ -217,7 +235,7 @@ function bindUI() {
   $("#openGallery").onclick = () => panel("gallery");
   $("#openTasks").onclick = () => panel("tasks");
   $("#openHelp").onclick = help;
-  $("#bar").onclick = $("#locate").onclick = locate;
+  $("#bar").onclick = $("#locate").onclick = () => locate();
   for (const el of document.querySelectorAll(".closePanel"))
     el.onclick = () => panel();
   window.onkeydown = (e) => {
@@ -318,6 +336,17 @@ function gallery(p) {
   for (const row of ["before", "after"]) {
     const el = $("#" + row);
     el.replaceChildren();
+    if (
+      row === "before" &&
+      profile.order
+        .slice(p * 4, p * 4 + 4)
+        .some((id) => profile.done.includes(id))
+    ) {
+      const hint = document.createElement("span");
+      hint.id = "galleryHint";
+      hint.textContent = "Нажми на героиню, чтобы испачкать";
+      el.append(hint);
+    }
     for (let pos = p * 4; pos < p * 4 + 4; pos++) {
       const id = profile.order[pos],
         passed = profile.done.includes(id);
@@ -407,6 +436,7 @@ function update(play = true) {
     b.classList.toggle("done", st.checks[i]),
   );
   describeStep();
+  if (!play || old?.next !== st.next) locate(false);
   if (play && st.finished && !old?.finished) {
     drag = null;
     stopHelp();

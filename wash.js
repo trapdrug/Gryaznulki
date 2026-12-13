@@ -371,7 +371,7 @@ function createWash(id, img, level = id, freePaint = false) {
                   original[i] *
                   Math.min(1, softDirt[i] / Math.max(1, baseline[i]))) /
               255;
-        let a = k * (t === 0 ? 0.68 : t === 3 ? 0.5 : 0.84),
+        let a = k * (freePaint ? 0.93 : t === 0 ? 0.68 : t === 3 ? 0.5 : 0.84),
           color = colors[t],
           light = (crust[i] - 129) * 0.35 + (n - 120) * 0.095;
         let r = color[0] + light,

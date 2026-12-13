@@ -15,6 +15,9 @@ with sync_playwright() as pw:
     p.wait_for_timeout(400)
     assert p.locator("#faces, #rotate").count() == 0
     assert p.locator("#gallery .locked").count() == 7
+    assert p.evaluate("glow.getAnimations().length > 0")
+    assert p.locator("#guidePrompt").inner_text() == "Что делать сейчас?"
+    assert p.locator(".shopLabel").bounding_box()["y"] < p.locator("#coins").bounding_box()["y"]
     p.screenshot(path=output / "desktop.png")
     p.click("#next")
     assert p.locator("#gallery .locked").count() == 8
@@ -27,6 +30,7 @@ with sync_playwright() as pw:
     }""")
     # Wrong tool on a fresh wash, no progress, then gentle automatic help.
     p.keyboard.press("8")
+    assert "Выбери «Губка»" in p.locator("#stepText").inner_text()
     p.locator("#model").tap()
     assert p.evaluate("st.percent===0 && !glow.getAnimations().length")
     p.wait_for_function("glow.getAnimations().length>0", timeout=5000)

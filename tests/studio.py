@@ -16,6 +16,7 @@ with sync_playwright() as pw:
     }""")
     p.reload()
     p.wait_for_selector("#after img")
+    expect(p.locator("#galleryHint")).to_be_visible()
     snapshot = "() => JSON.stringify([profile,st.percent,localStorage.getItem('wash-current')])"
     before = p.evaluate(snapshot)
     surface = p.locator("#studio canvas")
@@ -29,6 +30,7 @@ with sync_playwright() as pw:
         p.wait_for_selector("#studio", state="detached")
 
     p.locator("#after button").first.click()
+    expect(p.locator(".studioHint")).to_contain_text("Води пальцем")
     clean = picture()
     box = surface.bounding_box()
     x, y = box["x"] + box["width"]/2, box["y"] + box["height"]*.4
@@ -50,6 +52,7 @@ with sync_playwright() as pw:
     surface.tap()
     assert picture() != other
     p.get_by_text("🚿 Смывать").tap()
+    expect(p.locator(".studioHint")).to_contain_text("смыть")
     surface.tap()
     assert picture() == other
     close()
@@ -59,6 +62,25 @@ with sync_playwright() as pw:
     assert picture() == clean
     close()
     assert p.evaluate(snapshot) == before
+    # Open every guest through the final collection, including the secret guest.
+    p.evaluate("""() => {
+        profile.done = profile.order.slice();
+        localStorage.setItem('alt-2', JSON.stringify(profile));
+    }""")
+    p.reload()
+    p.locator("dialog.result").get_by_text("Коллекция", exact=True).click()
+    for width, height in [(360, 640), (1280, 720)]:
+        p.set_viewport_size({"width": width, "height": height})
+        for i in range(9):
+            tile = p.locator(".guestGrid button").nth(i)
+            tile.tap() if width == 360 else tile.click()
+            clean = picture()
+            surface.tap() if width == 360 else surface.click()
+            assert picture() != clean, (width, i)
+            p.get_by_text("🚿 Смывать").click()
+            surface.tap() if width == 360 else surface.click()
+            assert picture() == clean, (width, i)
+            p.locator("#studio").get_by_text("← Коллекция").click()
     assert not errors, errors
     print("Studio checks passed")
     browser.close()
