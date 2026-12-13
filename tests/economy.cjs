@@ -21,9 +21,10 @@ function load(localStorage) {
 }
 function checkQueue(e) {
   const { order, done } = e.profile;
-  assert.deepEqual([...order].sort(), ids);
+  assert.deepEqual([...order].sort(), [...ids, 8]);
+  assert.equal(order[8], 8);
   assert.deepEqual([...done], [...order.slice(0, done.length)]);
-  assert.equal(e.current(), order[Math.min(done.length, 7)]);
+  assert.equal(e.current(), order[Math.min(done.length, 8)]);
 }
 function wash(id) {
   return {
@@ -55,17 +56,17 @@ function checkCycles() {
     for (const [i, id] of order.entries()) {
       assert.equal(e.current(), id);
       assert.equal(e.resetCycle(), false);
-      assert.equal(e.finish(order[(i + 1) % 8]), 0);
-      assert.equal(e.finish(id), i === 7 ? 150 : 50);
+      assert.equal(e.finish(order[(i + 1) % 9]), 0);
+      assert.equal(e.finish(id), i === 8 ? 200 : 50);
       assert.equal(e.finish(id), 0);
-      assert.equal(e.advance(), order[Math.min(i + 1, 7)]);
+      assert.equal(e.advance(), order[Math.min(i + 1, 8)]);
       e = load(storage);
       checkQueue(e);
       assert.deepEqual([...e.profile.order], order);
       assert.equal(e.finish(id), 0);
       assert.equal(
         e.profile.coins,
-        cycle * 500 + (i === 7 ? 500 : 50 * (i + 1)),
+        cycle * 600 + (i === 8 ? 600 : 50 * (i + 1)),
       );
     }
     assert.equal(e.use("soap"), false);
@@ -74,7 +75,7 @@ function checkCycles() {
     assert.notDeepEqual([...e.profile.order], order);
     assert.equal(e.profile.done.length, 0);
   }
-  assert.equal(e.profile.coins, 15000);
+  assert.equal(e.profile.coins, 18000);
 }
 function checkCatalog() {
   const storage = memory();
@@ -124,7 +125,7 @@ function checkCatalog() {
       assert.equal(e.profile[type], id);
     }
   }
-  assert.equal(e.profile.coins, 90);
+  assert.equal(e.profile.coins, 290);
   e.remember(wash(guest)); // restarting the same guest retains effects
   e = load(storage);
   assert.deepEqual([...e.profile.active], ["soap", "foam", "shampoo", "towel"]);
@@ -140,7 +141,7 @@ function checkCatalog() {
   e = load(storage);
   assert.equal(e.use("foam"), false);
   assert.equal(e.profile.stock.soap, 1);
-  assert.equal(e.profile.coins, 590);
+  assert.equal(e.profile.coins, 890);
   assert.equal(e.equip("tools", "default"), true);
   assert.equal(e.equip("room", "violet"), true);
 }
@@ -260,7 +261,7 @@ function checkSwap() {
         JSON.stringify({
           version: 2,
           order: previous,
-          done: previous,
+          done: [...previous, 8],
           coins: 500,
         }),
       );
@@ -274,13 +275,63 @@ function checkSwap() {
         Math: math,
       });
       assert.equal(e.resetCycle(), true);
-      assert.deepEqual([...e.profile.order], candidate === ids ? swapped : ids);
+      assert.deepEqual(
+        [...e.profile.order],
+        [...(candidate === ids ? swapped : ids), 8],
+      );
       assert.notEqual(e.current(), previous[7]);
-      assert.notDeepEqual([...e.profile.order], previous);
+      assert.notDeepEqual([...e.profile.order], [...previous, 8]);
       checkQueue(e);
     }
   }
 }
+function checkRewards() {
+  const store = memory();
+  let e = load(store);
+  const id = e.current();
+  assert.equal(e.finish(8), 0);
+  assert.equal(e.award(8, 80, 10, 3, true), 0);
+  assert.equal(e.award(id, 24, 0, 0, false), 0);
+  assert.equal(e.award(id, 25, 5, 1, false), 6);
+  e = load(store);
+  assert.equal(e.award(id, 25, 5, 1, false), 0);
+  assert.equal(e.award(id, 50, 10, 3, true), 17);
+  assert.equal(e.award(id, 75, 1, 3, false), 5);
+  assert.equal(e.award(id, 100, 10, 3, true), 0);
+  assert.equal(e.profile.coins, 28);
+  assert.equal(e.finish(id), 50);
+  e = load(store);
+  assert.equal(e.profile.record, 10);
+  assert.deepEqual([...e.profile.stars], [id]);
+  assert.equal(e.profile.progress.milestones, 0);
+  assert.equal(e.profile.coins, 78);
+  store.setItem(
+    "alt-2",
+    JSON.stringify({ version: 2, done: [8, 2, 2, 3], order: [8, 2, 6] }),
+  );
+  e = load(store);
+  checkQueue(e);
+  assert.equal(e.current(), 6);
+  assert.equal(e.finish(8), 0);
+  store.setItem(
+    "alt-2",
+    JSON.stringify({
+      version: 2,
+      done: ids,
+      coins: 500,
+      order: ids,
+      stock: { soap: 2 },
+    }),
+  );
+  e = load(store);
+  assert.equal(e.current(), 8);
+  assert.equal(e.resetCycle(), false);
+  assert.equal(e.use("soap"), true);
+  assert.equal(load(store).profile.active[0], "soap");
+  assert.equal(e.finish(8), 200);
+  assert.equal(e.profile.coins, 700);
+}
+checkRewards();
 checkCycles();
 checkSwap();
 checkCatalog();

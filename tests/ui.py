@@ -8,7 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SILHOUETTES = """
-const sprites=Array(8).fill('data:image/svg+xml,'+encodeURIComponent(
+const sprites=Array(9).fill('data:image/svg+xml,'+encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="1080">' +
     '<rect x="4" y="12" width="352" height="1060" rx="80" fill="#655263"/></svg>'))
 """

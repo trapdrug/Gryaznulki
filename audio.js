@@ -1,13 +1,152 @@
-// One context per session. A gesture starts the audio, no external samples.
+// One context, three independent controls: tools, background loop and voice.
 const sound = (() => {
-  let audio, noise;
+  let audio,
+    noise,
+    output,
+    musicBus,
+    musicStarted = false,
+    musicVolume = 0.35;
+  let voiceBuffer,
+    voiceGain,
+    voice,
+    request = 0;
+
+  function decode(base64) {
+    // Local file URLs cannot be fetched reliably from file://.
+    const bytes = Uint8Array.fromBase64
+      ? Uint8Array.fromBase64(base64)
+      : Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    return audio.decodeAudioData(bytes.buffer);
+  }
+
+  function mix() {
+    const gain = musicVolume * 0.48 * (voice ? 0.12 : 1);
+    musicBus.gain.setTargetAtTime(
+      gain,
+      audio.currentTime,
+      voice ? 0.012 : 0.06,
+    );
+  }
+
+  async function playMusic() {
+    musicStarted = true;
+    try {
+      const buffer = await decode(nightMp3);
+      const loop = audio.createBufferSource();
+      loop.buffer = buffer;
+      loop.loop = true;
+      // Exactly 32 bars. The wrapped MP3 starts on a quiet seam before beat 1.
+      loop.loopStart = 0.28;
+      loop.loopEnd = loop.loopStart + 64;
+      loop.connect(musicBus);
+      loop.start(0, loop.loopStart);
+    } catch (error) {
+      console.warn("Не удалось запустить музыку", error);
+    }
+  }
+
+  function unlock() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return false;
+    if (!audio) {
+      audio = new Context();
+      // Leave the mix linear below 0.8. Smoothly catch peaks that get
+      // through the compressor's attack, even during overlapping chimes.
+      output = audio.createWaveShaper();
+      output.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+        const x = i / 1024 - 1;
+        const peak = Math.abs(x) - 0.8;
+        return peak <= 0
+          ? x
+          : Math.sign(x) * (0.8 + 0.14 * Math.tanh(peak / 0.14));
+      });
+      output.connect(audio.destination);
+      musicBus = audio.createGain();
+      musicBus.gain.value = 0;
+      musicBus.connect(output);
+      mix();
+    }
+    if (audio.state === "suspended" || audio.state === "interrupted")
+      audio.resume().catch(() => {}); // Retry on the next gesture.
+    if (musicVolume > 0 && !musicStarted) playMusic();
+    return true;
+  }
+
+  for (const event of ["pointerdown", "pointerup", "keydown"])
+    window.addEventListener(event, unlock, { capture: true, passive: true });
+
+  function music(value) {
+    if (!Number.isFinite(value)) return;
+    musicVolume = Math.max(0, Math.min(1, value));
+    if (audio && unlock()) mix();
+  }
+
+  function voiceChanged() {
+    mix();
+    document.dispatchEvent(new CustomEvent("voicechange", { detail: !!voice }));
+  }
+
+  function stopVoice() {
+    request++;
+    if (!voice) return;
+    voice.onended = null;
+    voice.stop();
+    voice.disconnect();
+    voice = null;
+    voiceChanged();
+  }
+
+  async function playVoice() {
+    const current = ++request;
+    try {
+      if (!unlock()) return false;
+      // Share a pending decode across rapid taps. Only the last one may start.
+      voiceBuffer ??= decode(voiceMp3);
+      const buffer = await voiceBuffer;
+      if (current !== request) return true;
+      if (!voiceGain) {
+        voiceGain = audio.createGain();
+        voiceGain.gain.value = 5;
+        const limiter = audio.createDynamicsCompressor();
+        limiter.threshold.value = -8;
+        limiter.knee.value = 5;
+        limiter.ratio.value = 20;
+        limiter.attack.value = 0.001;
+        limiter.release.value = 0.16;
+        voiceGain.connect(limiter).connect(output);
+      }
+      if (voice) {
+        voice.onended = null;
+        voice.stop();
+        voice.disconnect();
+      }
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(voiceGain);
+      source.onended = () => {
+        if (voice !== source) return;
+        voice = null;
+        voiceBuffer = null; // Release the three-minute PCM after natural playback.
+        voiceChanged();
+      };
+      source.start(0, 0);
+      voice = source;
+      voiceChanged();
+      return true;
+    } catch (error) {
+      if (current !== request) return true;
+      voiceBuffer = null;
+      console.warn("Не удалось воспроизвести запись", error);
+      return false;
+    }
+  }
 
   function envelope(node, now, gain, attack, length) {
     const level = audio.createGain();
     level.gain.setValueAtTime(0, now);
     level.gain.linearRampToValueAtTime(gain, now + attack);
     level.gain.exponentialRampToValueAtTime(0.0001, now + length);
-    node.connect(level).connect(audio.destination);
+    node.connect(level).connect(output);
   }
 
   function note(now, start, end, gain, length) {
@@ -38,14 +177,32 @@ const sound = (() => {
     level.gain.setValueAtTime(0, now);
     level.gain.linearRampToValueAtTime(gain, now + length * 0.25);
     level.gain.linearRampToValueAtTime(0, now + length);
-    band.connect(level).connect(audio.destination);
+    band.connect(level).connect(output);
     source.start(now, Math.random() * (1 - length), length);
   }
 
-  return function sound(freq, duration = 0.08) {
-    if (!volume || !window.AudioContext) return;
-    audio ??= new AudioContext();
-    if (audio.state === "suspended") audio.resume();
+  function zone(combo = 1) {
+    if (!volume || !unlock()) return;
+    const now = audio.currentTime;
+    const pitch = [587, 698, 784, 932, 1175, 1397][
+      Math.min(5, Math.max(0, combo - 1))
+    ];
+    note(now, pitch * 0.8, pitch, 0.07, 0.096);
+    note(now + 0.06, pitch * 1.5, pitch * 1.5, 0.082, 0.43);
+    note(now + 0.065, pitch * 3, pitch * 3, 0.025, 0.21);
+  }
+
+  function celebrate() {
+    if (!volume || !unlock()) return;
+    const now = audio.currentTime;
+    [392, 466, 587, 784, 1175, 1568].forEach((pitch, i) => {
+      note(now + i * 0.108, pitch, pitch, 0.096, 0.68);
+      note(now + i * 0.108, pitch * 2, pitch * 2, 0.025, 0.4);
+    });
+  }
+
+  function effect(freq, duration = 0.08) {
+    if (!volume || !unlock()) return;
     const now = audio.currentTime;
     if (freq) {
       note(now, freq, freq, 0.06, duration);
@@ -105,5 +262,13 @@ const sound = (() => {
         }
         break;
     }
-  };
+  }
+
+  return Object.assign(effect, {
+    music,
+    voice: playVoice,
+    stopVoice,
+    zone,
+    celebrate,
+  });
 })();

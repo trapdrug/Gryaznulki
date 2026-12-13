@@ -9,7 +9,7 @@ function createEconomy() {
       type: "item",
       name: "Клубничное мыло",
       price: 15,
-      description: "Губка оттирает на 30% быстрее.",
+      description: "Полоса очистки губкой шире на 30%.",
     },
     {
       id: "foam",
@@ -23,14 +23,14 @@ function createEconomy() {
       type: "item",
       name: "Профи-шампунь",
       price: 25,
-      description: "Шампунь очищает волосы на 40% быстрее.",
+      description: "Полоса нанесения шире на 40%.",
     },
     {
       id: "towel",
       type: "item",
       name: "Мягкое полотенце",
       price: 20,
-      description: "Полотенце впитывает на 35% больше влаги.",
+      description: "Полотенце вытирает на 35% шире.",
     },
     {
       id: "pink",
@@ -109,6 +109,8 @@ function createEconomy() {
   const old = modern ? stored : {};
   const source = modern ? stored : legacy;
   const done = validIds(source?.done);
+  // Only a complete set of ordinary guests can unlock the last slot.
+  if (done.length === 8 && modern && old.done.includes(8)) done.push(8);
   const tail = validIds(old.order).filter((id) => !done.includes(id));
   const missing = ids.filter((id) => !done.includes(id) && !tail.includes(id));
   // Older saves used natural order. Preserve the active guest and shuffle only
@@ -126,10 +128,23 @@ function createEconomy() {
   const profile = {
     version: 2,
     volume: source?.volume !== false,
+    music: Number.isFinite(old.music)
+      ? Math.max(0, Math.min(1, old.music))
+      : source?.volume === false
+        ? 0
+        : 0.35,
     guide: source?.guide !== false,
     cycle: count(old.cycle),
-    order: done.concat(tail, shuffle(missing)),
+    order: done.slice(0, 8).concat(tail, shuffle(missing), 8),
     done,
+    stars: distinct(old.stars).filter((id) => done.includes(id)),
+    record: count(old.record),
+    progress: {
+      milestones: Math.min(3, count(old.progress?.milestones)),
+      comboCoins: count(old.progress?.comboCoins),
+      best: count(old.progress?.best),
+      star: old.progress?.star === true,
+    },
     coins: modern
       ? count(old.coins)
       : 50 * done.length + (done.length === 8 ? 100 : 0),
@@ -138,14 +153,14 @@ function createEconomy() {
       items.map(({ id }) => [id, count(old.stock?.[id])]),
     ),
     active:
-      done.length === 8
+      done.length === 9
         ? []
         : distinct(old.active).filter((id) => byId(id)?.type === "item"),
     tools: selectedStyle("tools"),
     room: selectedStyle("room"),
   };
   function current() {
-    return profile.order[Math.min(7, profile.done.length)];
+    return profile.order[Math.min(8, profile.done.length)];
   }
   function save() {
     return write(PROFILE, profile);
@@ -172,7 +187,7 @@ function createEconomy() {
   function use(id) {
     if (
       byId(id)?.type !== "item" ||
-      profile.done.length === 8 ||
+      profile.done.length === 9 ||
       !profile.stock[id] ||
       profile.active.includes(id)
     )
@@ -193,11 +208,33 @@ function createEconomy() {
     save();
     return true;
   }
+  // Checkpoints and high-water marks survive retries. The same work never
+  // pays twice, even if a tab is closed before the next mask is written.
+  function award(id, percent, combo, earned, star) {
+    if (current() !== id || profile.done.includes(id)) return 0;
+    const p = profile.progress;
+    const milestones = Math.min(3, Math.floor(percent / 25));
+    const bonus =
+      5 * Math.max(0, milestones - p.milestones) +
+      Math.max(0, earned - p.comboCoins) +
+      (star && !p.star ? 10 : 0);
+    if (!bonus && combo <= p.best) return 0;
+    p.milestones = Math.max(p.milestones, milestones);
+    p.comboCoins = Math.max(p.comboCoins, earned);
+    p.best = Math.max(p.best, combo);
+    p.star ||= star;
+    profile.record = Math.max(profile.record, combo);
+    profile.coins += bonus;
+    save();
+    return bonus;
+  }
   function finish(id) {
     if (current() !== id || profile.done.includes(id)) return 0;
     profile.done.push(id);
-    const prize = profile.done.length === 8 ? 150 : 50;
+    const prize = id === 8 ? 200 : 50;
     profile.coins += prize;
+    if (profile.progress.star) profile.stars.push(id);
+    profile.progress = { milestones: 0, comboCoins: 0, best: 0, star: false };
     profile.active.length = 0;
     // The payout and its receipt (done) live in a single localStorage entry.
     if (save()) {
@@ -207,14 +244,15 @@ function createEconomy() {
     return prize;
   }
   function resetCycle() {
-    if (profile.done.length !== 8) return false;
-    const last = current();
+    if (profile.done.length !== 9) return false;
+    const last = profile.order[7];
     const order = shuffle(ids.slice());
     if (order[0] === last || order.every((v, i) => v === profile.order[i])) {
       [order[0], order[1]] = [order[1], order[0]];
     }
-    profile.order = order;
+    profile.order = order.concat(8);
     profile.done.length = 0;
+    profile.stars.length = 0;
     profile.active.length = 0;
     profile.cycle++;
     if (save()) remove(MASK);
@@ -235,6 +273,12 @@ function createEconomy() {
     }
     return { hash, pixels: indices.subarray(0, len) };
   }
+  function maskLevel(id, level) {
+    const mask = json(MASK);
+    if (mask?.id === id && mask.cycle === profile.cycle)
+      return mask.level === undefined || mask.level === -1 ? -1 : level;
+    return !profile.cycle && read(oldMask(id)) ? -1 : level;
+  }
   function remember(w) {
     if (w.id !== current() || profile.done.includes(w.id)) return false;
     try {
@@ -250,6 +294,8 @@ function createEconomy() {
         !write(MASK, {
           cycle: profile.cycle,
           id: w.id,
+          level: w.level,
+          comboCoins: w.comboCoins,
           hash,
           peaks: w.peaks,
           data: btoa(raw),
@@ -286,6 +332,7 @@ function createEconomy() {
     }
     const stride = packed ? pixels.length : w.dirt.length;
     if (raw.length !== stride * 4) return false;
+    if (packed) w.comboCoins = count(mask.comboCoins);
     for (let j = 0; j < 4; j++) {
       maps[j].fill(0);
       for (let k = 0; k < pixels.length; k++) {
@@ -313,6 +360,8 @@ function createEconomy() {
     use,
     equip,
     save,
+    award,
+    maskLevel,
     finish,
     advance: current,
     resetCycle,

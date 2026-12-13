@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#251e28" />
-    <title>Отмой Альтушку</title>
+    <title>Отмой Грязнульку</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="extra.css" />
   </head>
@@ -26,13 +26,24 @@
           <button id="next" aria-label="Дальше">›</button>
         </nav>
         <div id="after" aria-label="После мойки"></div>
+        <div id="secret">
+          <div class="cameo"></div>
+          <div class="secretText">
+            <b id="secretTitle"></b>
+            <span id="secretHint"></span>
+            <div id="keys" aria-hidden="true"></div>
+          </div>
+          <b id="keyCount"></b>
+        </div>
       </section>
 
       <section id="room" aria-label="Мойка">
         <header>
           <button id="options" aria-label="Настройки">⚙︎</button>
           <button id="bar" title="Показать пропущенные участки">
-            <i></i><strong></strong>
+            <i></i
+            ><span id="marks" aria-hidden="true"><i></i><i></i><i></i></span
+            ><strong></strong>
           </button>
           <button id="shop" title="Магазин" aria-label="Магазин">
             <svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true">
@@ -60,7 +71,20 @@
           height="1100"
           aria-label="Водите инструментом по пятнам"
         ></canvas>
-        <div id="badge"></div>
+        <div id="session">
+          <div id="badge"></div>
+          <button
+            type="button"
+            id="listen"
+            title="Воспроизвести запись с начала"
+          >
+            <span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span
+            >Посмотреть 🥵
+          </button>
+        </div>
+        <div id="challenge"></div>
+        <div id="streak" hidden></div>
+        <div id="notices" role="status"></div>
         <div id="cursor" aria-hidden="true"></div>
         <output></output>
       </section>
@@ -109,7 +133,7 @@
       </nav>
     </main>
     <dialog open>
-      <h1>Отмой Альтушку</h1>
+      <h1>Отмой Грязнульку</h1>
       Готовим мойку…
     </dialog>
     <script src="assets/sprites.js"></script>
@@ -117,8 +141,11 @@
     <script src="geometry.js"></script>
     <script src="wash.js"></script>
     <script src="economy.js"></script>
+    <script src="assets/night.js"></script>
+    <script src="assets/voice.js"></script>
     <script src="audio.js"></script>
     <script src="shop.js"></script>
+    <script src="effects.js"></script>
     <script src="game.js"></script>
   </body>
 </html>

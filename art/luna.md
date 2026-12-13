@@ -1,0 +1,10 @@
+# Луна
+
+Девятый спрайт создан встроенным ImageGen. Игровая версия сохранена в `assets/sprites.js` под индексом 8. Контуры зон находятся в `geometry.js`.
+
+<details>
+<summary>Промпт для иллюстрации</summary>
+
+Use case: stylized-concept. A single isolated, full-body, straight-on 2D game character sprite of Luna, a mature 28-year-old woman with an alternative gothic beach look. Portrait, transparent background. Match a richly detailed hand-drawn grunge fashion illustration, sophisticated semi-realistic gothic manhwa face, softly textured muted watercolors, exquisitely fine black ink contour lines and delicate dark pencil hatching, dimensional cel shading. Full grown adult proportions, 7.3 heads tall, long natural legs, fit sturdy swimmer build. Warm medium tan skin with a few freckles. Confident relaxed closed lips, cool gray eyes with black winged eyeliner, defined brows and cheekbones, plum lipstick. A distinctive thick wavy shoulder-length midnight blue wolf cut with a broad icy silver streak sweeping through the left bangs, thin silver crescent moon hairpin on the right, a few flyaways. Silver hoop earrings, slim black choker with a tiny silver crescent. A clean opaque black one-piece athletic swimsuit, classic full coverage, with muted teal contour piping and a finely screenprinted ornate pale silver celestial moth with moons across the front. Chunky dark buckled platform beach sandals with ankle straps, stacked black wristbands, delicate dark botanical ink tattoo on one forearm, dark nails. Calm symmetrical neutral standing pose for a game inventory, looking straight at viewer, both arms relaxed straight down either side of torso with open natural hands just clear of thighs, feet slightly apart. Front orthographic, evenly lit, no action and no pinup pose. Show her entirely head-to-toe, including all of her hair and soles, filling the height of a tall narrow canvas with a slim clear margin at top and bottom. Only the single clean woman, fine crisp contour, alpha transparent everywhere else. No ground or shadow, no glow, no border, no text, no watermark, no frame, no other objects.
+
+</details>

@@ -14,7 +14,7 @@ const tools = [
 ];
 const hints = [
   "Смой пену, пыль и жидкую грязь",
-  "Води губкой по грязи, пыли и косметике",
+  "Три прохода по грязи, пыли и косметике",
   "Размягчи краску и масло пеной",
   "Ототри траву, грязь и краску в пене",
   "Вспень на волосах, затем смой",
@@ -24,14 +24,16 @@ const hints = [
 ];
 const labels = ["Грязь", "Масло", "Краска", "Пыль", "Трава", "Косметика"];
 const tips = [
-  "Засохшие комки • губка или щётка",
-  "Жирные следы • пена, затем душ",
-  "Цветные брызги • пена, затем щётка",
+  "Три прохода • губка или щётка",
+  "Жирные следы • пена, затем до пяти проходов душем",
+  "Цветные брызги • пена, затем до пяти проходов щёткой",
   "Серый налёт • губка или душ",
-  "Зелёные разводы • щётка",
+  "Зелёные разводы • до пяти проходов щёткой",
   "Размазанный макияж • губка",
 ];
 const profile = economy.profile;
+const zones = ["Волосы", "Лицо", "Одежда", "Руки", "Ноги", "Обувь"];
+const fx = washEffects($("#room"), model);
 let selected = 1,
   page = 0,
   state,
@@ -41,10 +43,23 @@ let selected = 1,
   winTimer,
   tipTimer,
   stuckTimer,
+  run,
   reward = 0;
 const main = $("main"),
   reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const previews = new Map();
+const listen = $("#listen");
+// Keep the same player accessible above modal backdrops and phone panels.
+function placePlayer() {
+  const heading =
+    main.dataset.panel &&
+    (main.dataset.panel === "gallery"
+      ? $("#gallery .panelHead")
+      : $("#journal .panelHead"));
+  if (modal.open) modal.append(listen);
+  else if (heading) heading.insertBefore(listen, heading.lastElementChild);
+  else $("#session").append(listen);
+}
 const images = sprites.map((src) => {
   let img = new Image();
   img.src = src;
@@ -56,6 +71,7 @@ function panel(name = "") {
   if (st.finished) return;
   tip("");
   main.dataset.panel = name;
+  placePlayer();
   if (name)
     $(
       name === "gallery" ? "#gallery .closePanel" : "#journal .closePanel",
@@ -103,9 +119,7 @@ function describeStep() {
     ? "Готово! Все задачи выполнены."
     : visible
       ? !st.percent && !st.stepProgress && st.next === 1
-        ? matchMedia("(pointer: coarse)").matches
-          ? "Веди пальцем по пятнам."
-          : "Зажми кнопку мыши и веди по пятнам."
+        ? "Проведи губкой по пятну три раза."
         : locationHint()
       : hints[selected];
   if ($("#stepTitle").textContent !== title)
@@ -183,6 +197,17 @@ function wrongTool(point) {
   return tools[st.next] + " · " + locationHint();
 }
 function bindUI() {
+  sound.music(profile.music);
+  listen.onclick = async () => {
+    if (!(await sound.voice())) tip("Не удалось запустить запись.");
+  };
+  document.addEventListener("voicechange", (e) => {
+    listen.classList.toggle("playing", e.detail);
+    if ($("#stopVoice")) $("#stopVoice").hidden = !e.detail;
+  });
+  modal.onclose = () => {
+    if (!modal.open) placePlayer();
+  };
   modal.oncancel = (e) => {
     if (st.finished) e.preventDefault();
   };
@@ -218,6 +243,7 @@ function bindUI() {
     stopHelp();
     if (drag) end();
     if ($("#mobileNav").offsetWidth === 0) main.dataset.panel = "";
+    placePlayer();
   };
   window.addEventListener("pagehide", end);
   choose(1);
@@ -228,7 +254,7 @@ function nickname(id) {
 // Only the current guest needs a full simulation. Thumbnails are cached on reveal.
 function preview(id, w) {
   if (previews.has(id)) return previews.get(id);
-  w ??= createWash(id, images[id]);
+  w ??= createWash(id, images[id], profile.order.indexOf(id));
   const dirty = canvas(460, 1100);
   w.render(dirty);
   const result = {};
@@ -258,6 +284,36 @@ function preview(id, w) {
 }
 function gallery(p) {
   page = p;
+  const count = Math.min(8, profile.done.length);
+  const passedFinal = profile.done.includes(8);
+  const unlocked = count === 8;
+  $("#secret").classList.toggle("unlocked", unlocked);
+  const cameo = $(".cameo");
+  if (unlocked) {
+    const img = new Image();
+    img.src = preview(8)[passedFinal ? "after" : "before"];
+    img.alt = names[8];
+    cameo.replaceChildren(img);
+  } else if (!cameo.querySelector("canvas")) {
+    const shadow = canvas(120, 360);
+    const ctx = shadow.getContext("2d");
+    ctx.drawImage(images[8], 0, 0, 120, 360);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "#130c19";
+    ctx.fillRect(0, 0, 120, 360);
+    cameo.replaceChildren(shadow);
+  }
+  $("#secretTitle").textContent = unlocked
+    ? "✦ " + names[8] + (passedFinal ? " · 100%" : " · Финал")
+    : "🔒 Секретная гостья";
+  $("#secretHint").textContent = unlocked
+    ? passedFinal
+      ? "Коллекция собрана!"
+      : "Последняя мойка · +200 монет"
+    : "Отмой всех, чтобы увидеть 👙";
+  $("#keys").innerHTML =
+    "<i class='lit'></i>".repeat(count) + "<i></i>".repeat(8 - count);
+  $("#keyCount").textContent = count + "/8";
   for (const row of ["before", "after"]) {
     const el = $("#" + row);
     el.replaceChildren();
@@ -275,7 +331,12 @@ function gallery(p) {
       }
       const b = button(
         el,
-        row === "after" ? "<small>" + names[id] + " ✓</small>" : "",
+        row === "after"
+          ? "<small>" +
+              names[id] +
+              (profile.stars.includes(id) ? " ★" : " ✓") +
+              "</small>"
+          : "",
         () => tip(nickname(id) + (passed ? " · Готово" : " · Сейчас в мойке")),
         nickname(id) + (row === "before" ? " · До" : " · После"),
       );
@@ -293,15 +354,21 @@ function loadGuest(restart = false) {
   stopHelp();
   tip("");
   main.dataset.panel = "";
+  placePlayer();
   reward = 0;
   const id = economy.current();
-  state = createWash(id, images[id]);
+  const pos = profile.order.indexOf(id);
+  if (restart) previews.delete(id);
+  state = createWash(
+    id,
+    images[id],
+    restart ? pos : economy.maskLevel(id, pos),
+  );
   preview(id, state);
   if (!restart) economy.restore(state);
   else economy.remember(state);
-  const pos = profile.order.indexOf(id);
-  gallery(pos >> 2);
-  $("#badge").innerHTML = "<b>" + nickname(id) + "</b>" + (pos + 1) + " / 8";
+  gallery(Math.min(1, pos >> 2));
+  $("#badge").innerHTML = "<b>" + names[id] + "</b>" + (pos + 1) + " / 9";
   $("#tasks").innerHTML = [
     tasks[0],
     tasks[special[id]],
@@ -314,6 +381,7 @@ function loadGuest(restart = false) {
   choose(1);
   syncPurchases();
   update(false);
+  run = startRun(state, st);
   if (st.finished) victory();
   else if (!reduced.matches)
     model.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 320 });
@@ -321,16 +389,17 @@ function loadGuest(restart = false) {
 function update(play = true) {
   const old = st;
   st = state.status();
+  if (play) run.update(st, old);
   if (st.finished && !profile.done.includes(state.id)) {
-    for (const a of [state.dirt, state.foam, state.wet, state.tangle])
-      a.fill(0);
-    state.invalidate();
     reward = economy.finish(state.id);
     syncPurchases();
   }
   state.render(model);
-  $("#bar i").style.width = st.percent + "%";
-  $("strong").textContent = "Чистота: " + st.percent + "%";
+  $("#bar > i").style.width = st.percent + "%";
+  $("#bar strong").textContent = "Чистота: " + st.percent + "%";
+  Array.from($("#marks").children).forEach((el, i) =>
+    el.classList.toggle("lit", st.finished || profile.progress.milestones > i),
+  );
   Array.from($("#tasks").children).forEach((b, i) =>
     b.classList.toggle("done", st.checks[i]),
   );
@@ -360,6 +429,7 @@ function popup(title, body, buttons, css = "") {
       action?.();
     });
   if (!modal.open) modal.showModal();
+  placePlayer();
 }
 function restart() {
   loadGuest(true);
@@ -372,14 +442,19 @@ function newQueue() {
 }
 function victory() {
   clearTimeout(winTimer);
-  const final = profile.done.length === 8,
+  const final = state.id === 8,
+    unlock = profile.done.length === 8,
     pair = preview(state.id);
   function advance() {
     modal.close();
     loadGuest();
   }
   popup(
-    final ? "Вся коллекция чистая!" : nickname(state.id) + " · 100%",
+    final
+      ? "Вся коллекция чистая!"
+      : unlock
+        ? "Финальная мойка открыта!"
+        : nickname(state.id) + " · 100%",
     '<div class="compare"><img alt="До" src="' +
       pair.before +
       '"><span>→</span><img alt="После" src="' +
@@ -389,18 +464,31 @@ function victory() {
         ? '<div class="reward">✦ +' +
           reward +
           " монет" +
-          (final ? " · Бонус за серию +100 включён" : "") +
+          (final ? " · Финальный бонус" : "") +
           "</div>"
+        : "") +
+      (unlock
+        ? '<p class="unveil">🔓 ' + names[8] + " ждёт тебя · 👙</p>"
         : "") +
       "<p>Готово " +
       profile.done.length +
-      " из 8 · Баланс " +
+      " из 9 · Баланс " +
       profile.coins +
+      "</p><p>★ " +
+      profile.stars.length +
+      "/9 · Рекорд комбо ×" +
+      profile.record +
       "</p>",
-    final ? [["Начать заново", newQueue]] : [["Дальше", advance]],
+    final
+      ? [["Начать заново", newQueue]]
+      : [[unlock ? "К финалу" : "Дальше", advance]],
     "result",
   );
-  if (!final) winTimer = setTimeout(advance, 2500);
+  if (unlock || final) {
+    if (reward) sound.celebrate();
+    fx.confetti(modal);
+  }
+  if (!final) winTimer = setTimeout(advance, unlock ? 4500 : 2500);
 }
 function pause() {
   if (st.finished) return;
@@ -419,32 +507,53 @@ function pause() {
   ]);
 }
 function settings() {
-  popup("Настройки", "<p>Отмой Альтушку</p>", [
+  const level = Math.round(profile.music * 100);
+  popup(
+    "Настройки",
+    '<label for="music">Музыка · <span id="level">' +
+      level +
+      '%</span></label><input id="music" type="range" min="0" max="100" value="' +
+      level +
+      '"><button id="stopVoice" hidden>Остановить запись</button>',
     [
-      "Звук · " + (volume ? "вкл" : "выкл"),
-      () => {
-        volume = profile.volume = !volume;
-        economy.save();
-        settings();
-      },
+      [
+        "Звук · " + (volume ? "вкл" : "выкл"),
+        () => {
+          volume = profile.volume = !volume;
+          economy.save();
+          settings();
+        },
+      ],
+      [
+        "Подсказки · " + (profile.guide ? "вкл" : "выкл"),
+        () => {
+          profile.guide = !profile.guide;
+          economy.save();
+          describeStep();
+          settings();
+        },
+      ],
+      ["Как играть", help],
+      ["Вернуться"],
     ],
-    [
-      "Подсказки · " + (profile.guide ? "вкл" : "выкл"),
-      () => {
-        profile.guide = !profile.guide;
-        economy.save();
-        describeStep();
-        settings();
-      },
-    ],
-    ["Как играть", help],
-    ["Вернуться"],
-  ]);
+  );
+  if (!$("#music")) return;
+  $("#stopVoice").hidden = !listen.classList.contains("playing");
+  $("#stopVoice").onclick = sound.stopVoice;
+  $("#music").oninput = (e) => {
+    profile.music = Number(e.target.value) / 100;
+    $("#level").textContent = e.target.value + "%";
+    sound.music(profile.music);
+    economy.save();
+  };
 }
 function help() {
   popup(
     "Как играть",
-    "<p>Веди пальцем или зажатой мышью по пятнам. Сотри грязь губкой. На краску и масло нанеси пену. Ототри краску и траву щёткой.</p><p>Намыль волосы шампунем. Душ смоет пену и масло. Вытри одежду и лицо полотенцем. Высуши волосы феном и расчеши.</p><p>Выбирай инструменты касанием или клавишами 1–8. Кнопка «Показать» подсветит нужные места.</p><p>За мойку получишь 50 монет, за серию ещё 100. В магазине можно купить средство и включить его на текущую мойку.</p>",
+    "<p>Веди пальцем или зажатой мышью через пятно и обратно. Губке нужно три прохода. По краске и маслу сначала пройдись пеной. Краску и траву ототри щёткой, масло смой душем. Стойким пятнам нужно до пяти проходов.</p>" +
+      "<p>Намыль волосы шампунем, смой пену душем. Вытрись полотенцем, высуши волосы феном и расчеши. Инструменты выбирай касанием или клавишами 1–8. «Показать» подсветит пропуски.</p>" +
+      "<p>★ Очисти отмеченную зону первой за 10 монет. Продолжай стирать пятна без пауз дольше 5 секунд. Каждые пять комбо дают монету, с ×10 — две.</p>" +
+      "<p>На отметках 25%, 50% и 75% получишь по 5 монет, за мойку 50, за финал 200. В магазине можно купить и применить средство на одну мойку.</p>",
     [["Понятно"]],
   );
 }
@@ -575,20 +684,12 @@ function move(e) {
       ) + "px",
   });
   if (!drag || drag.id !== e.pointerId || modal.open || st.finished) return;
-  let n = Math.max(1, Math.ceil(Math.hypot(x - drag.x, y - drag.y) / 6));
-  let changed = false;
-  for (let i = 1; i <= n; i++)
-    changed =
-      state.stroke(
-        drag.x + ((x - drag.x) * i) / n,
-        drag.y + ((y - drag.y) * i) / n,
-        selected,
-        profile.active,
-      ) || changed;
+  const changed = state.stroke(x, y, selected, profile.active);
   if (changed) {
+    fx.stroke(drag.x, drag.y, x, y, selected, run.combo >= 10);
     drag.changed = true;
     stopHelp();
-  } else if (profile.guide && !stuckTimer) {
+  } else if (profile.guide && !stuckTimer && e.type !== "pointerup") {
     stuckTimer = setTimeout(() => {
       stuckTimer = 0;
       locate();
@@ -601,44 +702,9 @@ function move(e) {
       frame = 0;
       update();
     });
-  if (performance.now() - lastSound > 83) {
+  if (changed && performance.now() - lastSound > 83) {
     lastSound = performance.now();
     sound(0);
-  }
-  if (changed && !reduced.matches && Math.random() < 0.42) {
-    const dot = document.createElement("i");
-    $("#room").append(dot);
-    dot.style.cssText =
-      "pointer-events:none;position:absolute;border-radius:50%;border:1px solid #fff9;width:1cqh;height:1cqh;left:" +
-      cursor.style.left +
-      ";top:" +
-      cursor.style.top +
-      ";background:" +
-      [
-        "#8fc5e6",
-        "#966951",
-        "#fff9",
-        "#a88153",
-        "#efdce8",
-        "#b992b5",
-        "#eee6",
-        "#ffd8ed",
-      ][selected];
-    dot.animate(
-      [
-        { transform: "scale(.6)" },
-        {
-          transform:
-            "translate(" +
-            (Math.random() * 8 - 4) +
-            "cqh," +
-            (selected === 0 ? 8 : -6) +
-            "cqh) scale(1.3)",
-          opacity: 0,
-        },
-      ],
-      450,
-    ).onfinish = () => dot.remove();
   }
 }
 function end() {
@@ -674,10 +740,19 @@ model.onpointerdown = (e) => {
     touch: e.pointerType === "touch",
     changed: false,
   };
+  state.beginStroke(x, y);
   model.setPointerCapture(e.pointerId);
   move(e);
 };
 model.onpointermove = move;
+model.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  move(e);
+  end();
+};
+model.onpointercancel = (e) => {
+  if (drag?.id === e.pointerId) end();
+};
 model.onlostpointercapture = (e) => {
   if (e.pointerId === drag?.id) end();
 };

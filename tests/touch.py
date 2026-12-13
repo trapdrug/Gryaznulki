@@ -27,7 +27,7 @@ with sync_playwright() as pw:
             durations.push(performance.now()-start);
         }
     }""")
-    for step in range(18):
+    for step in range(36):
         if p.evaluate("profile.done.length"):
             break
         tool = p.evaluate("st.next")
@@ -36,17 +36,17 @@ with sync_playwright() as pw:
         cx = box["x"] + box["width"] / 2
         y = box["y"]
         scale = box["height"] / 440
-        bottom = 175 if tool in (4, 6, 7) else 431
+        bottom = 220 if tool in (4, 6, 7) else 431
 
         def touch(event, x, offset):
             session.send("Input.dispatchTouchEvent", {
                 "type": event, "touchPoints": [{"x": cx + x * scale, "y": y + offset * scale}]
             })
 
-        touch("touchStart", -60, 8)
-        for j in range(7):
-            touch("touchMove", -60 + j * 20, bottom if j % 2 else 8)
-            touch("touchMove", -60 + j * 20, 8 if j % 2 else bottom)
+        touch("touchStart", -78, 8)
+        for j in range(12):
+            touch("touchMove", -78 + j * 14, bottom if j % 2 else 8)
+            touch("touchMove", -78 + j * 14, 8 if j % 2 else bottom)
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         p.wait_for_timeout(150)
         assert p.evaluate("selected") == tool
@@ -56,6 +56,8 @@ with sync_playwright() as pw:
     p.wait_for_function("profile.done.length===1&&!st.finished")
     samples = p.evaluate("durations")
     print("Update time in ms, median and p95:", median(samples), quantiles(samples, n=20)[18])
+    balance = p.evaluate("profile.coins")
+    assert balance >= 65
     p.tap("#shop")
     p.tap("[data-sku=soap] [data-action=buy]")
     p.tap("[data-sku=soap] [data-action=use]")
@@ -63,6 +65,6 @@ with sync_playwright() as pw:
     p.tap("#leaveShop")
     p.reload()
     p.wait_for_selector("#tools .boost")
-    assert p.evaluate("profile.coins===35 && profile.active.includes('soap')")
+    assert p.evaluate("balance=>profile.coins===balance-15 && profile.active.includes('soap')",balance)
     assert not errors, errors
     browser.close()

@@ -226,3 +226,333 @@
     }
   }
 }
+
+/* Secret guest and collection progress */
+#secret {
+  display: flex;
+  align-items: center;
+  gap: 4%;
+  padding: 0 4% 0 2%;
+  margin-top: 0.8cqh;
+  border: 1px solid #aa709a;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 10% 70%, #994d7c6b, transparent 58%),
+    linear-gradient(115deg, #492f4e, #2a1c30);
+}
+.cameo {
+  height: 100%;
+  width: 16%;
+  position: relative;
+  overflow: hidden;
+}
+#secret:not(.unlocked) .cameo canvas {
+  filter: brightness(0) drop-shadow(0 0 3px #ffacd7);
+  opacity: 0.75;
+}
+#secret:not(.unlocked) .cameo::after {
+  content: "✦";
+  color: #ffc0da;
+  font-size: clamp(13px, 2.1cqh, 24px);
+  position: absolute;
+  inset: 30% 0 auto;
+  text-align: center;
+}
+.secretText {
+  flex: 1;
+  display: grid;
+  gap: 0.52cqh;
+  font-size: clamp(12px, 1.7cqh, 21px);
+}
+#secretTitle {
+  color: #ffb6d6;
+  font-size: 1.16em;
+}
+#keys {
+  display: flex;
+  gap: 4px;
+  margin-top: 0.45cqh;
+}
+#keys i {
+  background: #211425;
+  border-radius: 6px;
+  height: clamp(5px, 0.78cqh, 8px);
+  box-shadow: inset 0 0 0 1px #845674;
+  flex: 1;
+}
+#keys i.lit {
+  background: #ffadcc;
+  box-shadow: 0 0 6px #f684bba6;
+}
+#keyCount {
+  font-size: clamp(15px, 2.25cqh, 28px);
+  color: #ffd497;
+}
+#secret.unlocked {
+  border-color: #efc37b;
+}
+#session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 3%;
+  background: linear-gradient(90deg, #211523eb, #311b30c2);
+}
+#listen {
+  min-height: 44px;
+  padding: 0 clamp(12px, 1.4cqw, 26px);
+  background: linear-gradient(120deg, #b73664, #9d437d);
+  border: 1px solid #ff9fbb;
+  border-radius: 24px;
+  color: #fff;
+  display: inline-flex;
+  gap: 0.5em;
+  align-items: center;
+  font-weight: bold;
+  font-size: clamp(14px, 1.9cqh, 23px);
+  text-shadow: 0 1px 3px #57122d;
+}
+#listen span {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+#listen i {
+  display: block;
+  width: 3px;
+  height: 0.48em;
+  background: #ffe5ef;
+  border-radius: 5px;
+}
+#listen i:nth-child(even) {
+  height: 0.93em;
+}
+#listen i:nth-child(3) {
+  height: 1.28em;
+}
+#listen.playing {
+  background: linear-gradient(110deg, #714483, #a74288);
+  border-color: #fff1b7;
+}
+#music {
+  display: block;
+  width: 90%;
+  height: 40px;
+  margin: auto;
+  accent-color: var(--rose);
+}
+#marks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+#marks i {
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(#ffce92 13%, transparent 13% 87%, #ffce92 87%);
+}
+#marks i.lit {
+  background: linear-gradient(#fff 13%, transparent 13% 87%, #fff 87%);
+}
+#challenge,
+#streak,
+#notices {
+  position: absolute;
+  grid-area: 2/1/3/2;
+  pointer-events: none;
+  text-align: center;
+  font-size: clamp(12px, 1.6cqh, 21px);
+  color: #ffe1a0;
+  text-shadow: 0 1px 4px #150f19;
+}
+#challenge,
+#streak {
+  top: 2%;
+  padding: 0.42em 0.58em;
+  background: #23162bc7;
+  border: 1px solid #d5a26c88;
+  border-radius: 12px;
+}
+#challenge {
+  right: 2%;
+}
+#streak {
+  left: 2%;
+  color: #ffbbde;
+  border-color: #ff9ac4a6;
+}
+#challenge b,
+#streak b {
+  display: block;
+  margin-top: 2px;
+}
+#streak b {
+  font-size: 1.85em;
+  font-style: italic;
+  color: white;
+}
+#streak.hot {
+  background: #623346e8;
+  color: #ffe492;
+  border-color: #ffe492;
+}
+#streak i {
+  display: block;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  margin: 4px 0 2px;
+  transform-origin: left;
+  animation: comboTime 5s linear forwards;
+}
+@keyframes comboTime {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #streak i {
+    display: none;
+  }
+}
+#notices {
+  right: 2%;
+  top: 26%;
+}
+#notices div {
+  padding: 5px 8px;
+  margin-bottom: 5px;
+  width: fit-content;
+  margin-left: auto;
+  border-radius: 15px;
+  background: #342135e3;
+  font-weight: bold;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  width: 6px;
+  height: 11px;
+  top: 0;
+  border-radius: 2px;
+}
+.unveil {
+  color: #ffd183;
+  font-weight: bold;
+}
+@media (max-width: 960px), (max-height: 640px), (orientation: portrait) {
+  #secret {
+    grid-area: secret;
+    margin-top: 0;
+  }
+}
+@media (max-width: 360px) {
+  #secret {
+    gap: 2%;
+    padding-inline: 1.5%;
+  }
+  #listen {
+    font-size: 13px;
+  }
+  #challenge,
+  #streak {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #listen {
+    animation: pulse 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    from {
+      box-shadow: 0 0 6px #ff619855;
+    }
+    to {
+      box-shadow:
+        0 0 18px #ff619899,
+        inset 0 0 12px #fff4;
+    }
+  }
+  #listen.playing i {
+    animation: wave 0.42s infinite alternate;
+  }
+  #listen.playing i:nth-child(even) {
+    animation-delay: -0.36s;
+  }
+  @keyframes wave {
+    to {
+      transform: scaleY(0.28);
+    }
+  }
+  #notices div {
+    animation:
+      payout 0.2s ease-out,
+      fadeReward 0.4s 1.5s both;
+  }
+  @keyframes fadeReward {
+    to {
+      transform: translateY(-8px);
+      opacity: 0;
+    }
+  }
+  .unveil {
+    animation: payout 0.6s both;
+  }
+  .result[open] {
+    animation: payout 0.32s ease-out;
+  }
+}
+
+dialog #listen,
+.panelHead #listen {
+  font-size: 14px;
+  width: fit-content;
+  margin: 4px auto;
+  padding-inline: 12px;
+}
+.store #listen {
+  grid-column: 1/-1;
+  margin: 0 auto;
+}
+.panelHead #listen {
+  margin-block: 0;
+}
+@media (max-width: 380px) {
+  .panelHead {
+    font-size: 16px;
+  }
+  .panelHead #listen {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .panelHead #listen span {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .result img {
+    height: 29dvh;
+  }
+  .result p,
+  .result .reward {
+    margin-block: 2px;
+    font-size: 14px;
+  }
+  .result h1 {
+    font-size: 18px;
+  }
+  dialog.result {
+    padding-block: 6px;
+  }
+  .result button:not(#listen) {
+    width: auto;
+    padding-inline: 14px;
+  }
+}

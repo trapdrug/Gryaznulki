@@ -29,9 +29,17 @@ const { W, H, createWash, special } = new Function(
   "document",
   src + "\nreturn {W,H,createWash,special}",
 )(mock);
-const wash = (id = 0) => createWash(id, { width: 400, height: 1100 });
+const wash = (id = 0, level = id) =>
+  createWash(id, { width: 400, height: 1100 }, level);
 const hit = (a, i, tool, n = 1) => {
-  for (let j = 0; j < n; j++) a.stroke(i % W, Math.floor(i / W), tool);
+  const x = i % W,
+    y = Math.floor(i / W);
+  let changed = false;
+  for (let j = 0; j < n; j++) {
+    a.beginStroke(x - 20, y);
+    changed = a.stroke(x + 20, y, tool) || changed;
+  }
+  return changed;
 };
 const at = (a, z) =>
   a.z.findIndex(
@@ -51,8 +59,10 @@ test("All six regions respond locally. The sponge cannot wash hair.", () => {
     for (let j = 0; j < before.length; j++) {
       if (before[j] !== a.dirt[j]) {
         assert.ok(
-          Math.hypot((j % W) - (i % W), Math.floor(j / W) - Math.floor(i / W)) <
-            a.radius[1],
+          Math.hypot(
+            Math.max(0, Math.abs((j % W) - (i % W)) - 20),
+            Math.floor(j / W) - Math.floor(i / W),
+          ) <= a.radius[1],
         );
         assert.notEqual(a.z[j], 0);
       }
@@ -60,6 +70,68 @@ test("All six regions respond locally. The sponge cannot wash hair.", () => {
     hit(a, i, 1, 5);
     assert.equal(a.dirt[i], z ? 0 : before[i]);
   }
+});
+
+test("A full pass lightens every crossed mark once, regardless of sampling rate", () => {
+  const fast = wash(),
+    slow = wash();
+  const i = at(fast, 2),
+    x = i % W,
+    y = Math.floor(i / W);
+  const initial = fast.dirt[i];
+  for (const a of [fast, slow]) {
+    a.kind[i] = 0;
+    a.beginStroke(x, y);
+    for (let j = 0; j < 100; j++) {
+      assert.equal(a.stroke(x, y, 1), false);
+      assert.equal(a.stroke(x + (j % 4), y, 1), false);
+    }
+    assert.equal(a.dirt[i], initial);
+    a.beginStroke(x - 45, y);
+  }
+  for (let pass = 1; pass <= 3; pass++) {
+    const direction = pass % 2 ? 1 : -1;
+    fast.stroke(x + 45 * direction, y, 1);
+    for (let step = -44.75; step <= 45; step += 0.25)
+      slow.stroke(x + step * direction, y, 1);
+    assert.deepEqual(fast.dirt, slow.dirt);
+    assert.equal(
+      fast.dirt[i],
+      Math.max(0, initial - Math.ceil(initial / 3) * pass),
+    );
+    if (pass === 3) assert.ok(fast.status().cleaned > 0);
+    else assert.equal(fast.status().cleaned, 0);
+  }
+});
+
+test("Holding inside an active stroke does not remove another layer", () => {
+  const a = wash(),
+    i = at(a, 2),
+    x = i % W,
+    y = Math.floor(i / W);
+  a.kind[i] = 0;
+  a.beginStroke(x - 30, y);
+  assert.ok(a.stroke(x, y, 1));
+  const first = a.dirt[i];
+  for (let j = 0; j < 100; j++) {
+    assert.equal(a.stroke(x, y, 1), false);
+    a.stroke(x + 1, y + 1, 1);
+    a.stroke(x, y, 1);
+  }
+  assert.equal(a.dirt[i], first);
+});
+
+test("Old work in progress uses the previous eight deterministic masks byte for byte", () => {
+  const hash = require("node:crypto").createHash("sha256");
+  for (let id = 0; id < 8; id++) {
+    const a = wash(id, -1);
+    hash.update(a.kind);
+    hash.update(a.dirt);
+  }
+  assert.equal(
+    hash.digest("hex"),
+    "d784ae4bad6dd1ecd9120415e6ddc34e786b11fc06fb30252fb861ea2ed1cbbe",
+  );
 });
 
 test("Each stain has a removal method. Oil and paint require foam.", () => {
@@ -71,7 +143,7 @@ test("Each stain has a removal method. Oil and paint require foam.", () => {
     [4, 3],
     [5, 1],
   ]) {
-    const a = wash(),
+    const a = wash(0, 8),
       i = at(a, 2);
     a.kind[i] = type;
     const initial = a.dirt[i];
@@ -83,7 +155,13 @@ test("Each stain has a removal method. Oil and paint require foam.", () => {
       hit(a, i, 2, 3);
       assert.ok(a.foam[i] > 0);
     }
-    hit(a, i, tool, 5);
+    const n = [1, 2, 4].includes(type) ? 5 : 3;
+    for (let j = 1; j <= n; j++) {
+      const before = a.dirt[i];
+      hit(a, i, tool);
+      assert.ok(a.dirt[i] < before);
+      assert.equal(a.dirt[i] === 0, j === n);
+    }
     assert.equal(a.dirt[i], 0);
   }
 });
@@ -118,7 +196,7 @@ test("Rinsing removes light dirt and soap. Drying tools target different surface
 
 function followHints(a) {
   const tools = [];
-  for (let n = 0; n < 20; n++) {
+  for (let n = 0; n < 28; n++) {
     const s = a.status();
     if (s.finished) {
       assert.equal(s.percent, 100);
@@ -136,19 +214,23 @@ function followHints(a) {
       "advertised target must exist",
     );
     tools.push(s.next);
-    for (let y = 4; y < H; y += 14)
-      for (let x = 7; x < W; x += 10) a.stroke(x, y, s.next);
+    for (let y = 4; y < H; y += 14) {
+      a.beginStroke(0, y);
+      a.stroke(W, y, s.next);
+    }
   }
   assert.fail("Hints could not complete the wash: " + tools.join(","));
 }
 
-for (let id = 0; id < 8; id++) {
+for (let id = 0; id < 9; id++) {
   test("Hints reach 100% on level " + (id + 1), () => {
     const a = wash(id);
     assert.equal(a.status().percent, 0);
     assert.ok(a.kind.includes(special[id]));
     assert.ok(!a.status().checks.some(Boolean));
+    assert.ok(!a.status().zones.some(Boolean));
     followHints(a);
+    assert.ok(a.status().zones.every(Boolean));
   });
 }
 
@@ -158,7 +240,7 @@ for (const layer of ["dirt", "wet", "foam"]) {
     () => {
       const a = wash();
       a.dirt.fill(0);
-      let remaining = 200;
+      let remaining = 1800;
       for (let i = 0; i < a.tangle.length; i++) {
         if (a.tangle[i] && remaining-- > 0) a[layer][i] = 1;
         else a.tangle[i] = 0;
@@ -172,7 +254,7 @@ test("Only valid strokes return true and consume the suggested work", () => {
   assert.equal(a.stroke(-100, -100, 1), false);
   const s = a.status();
   assert.equal(s.stepProgress, 0);
-  assert.equal(a.stroke(92, 120, 1), true);
+  assert.equal(hit(a, W * 120 + 92, 1), true);
   assert.ok(a.status().stepProgress > s.stepProgress);
   a.dirt.fill(0);
   a.wet.fill(0);
@@ -184,34 +266,88 @@ test("Only valid strokes return true and consume the suggested work", () => {
   assert.ok(a.status().finished);
 });
 
-test("Boosts alter only the intended tool and foam gains area, not diameter", () => {
+test("Upgrades widen only the corresponding tool and preserve the pass count", () => {
   for (const [tool, name, multiplier] of [
     [1, "soap", 1.3],
+    [2, "foam", Math.sqrt(1.25)],
     [4, "shampoo", 1.4],
     [5, "towel", 1.35],
   ]) {
-    const a = wash(7),
-      i = at(a, tool === 4 ? 0 : 2),
-      map = tool === 5 ? a.wet : a.dirt;
-    a.kind[i] = 0;
-    map[i] = 255;
-    a.stroke(i % W, Math.floor(i / W), tool, ["foam"]);
-    const plain = 255 - map[i];
-    assert.ok(plain > 0);
-    map[i] = 255;
-    a.stroke(i % W, Math.floor(i / W), tool, [name]);
-    assert.ok(Math.abs((255 - map[i]) / plain - multiplier) < 0.02);
+    const a = wash(7);
+    for (let t = 0; t < 8; t++)
+      assert.equal(
+        a.toolRadius(t, [name]),
+        a.radius[t] * (tool === t ? multiplier : 1),
+      );
+    const i = at(a, tool === 4 ? 0 : 2),
+      x = i % W,
+      y = Math.floor(i / W) + a.radius[tool] + 1,
+      map = tool === 5 ? a.wet : tool === 2 ? a.foam : a.dirt;
+    a.kind[i] = tool === 2 ? 2 : 0;
+    if (tool === 5) map[i] = 255;
+    const start = map[i];
+    a.beginStroke(x - 20, y);
+    a.stroke(x + 20, y, tool);
+    assert.equal(map[i], start);
+    a.beginStroke(x - 20, y);
+    a.stroke(x + 20, y, tool, [name]);
+    assert.notEqual(map[i], start);
+    if (tool === 1) assert.equal(map[i], start - Math.ceil(start / 3));
   }
+});
+
+test("Progression follows queue position on the same sprite", () => {
+  for (let id = 0; id < 8; id++) {
+    const early = wash(id, 0),
+      late = wash(id, 7);
+    const marked = (a) => a.dirt.filter(Boolean).length;
+    const tough = (a) =>
+      a.kind.filter((t) => t === 1 || t === 2 || t === 4).length;
+    assert.ok(marked(late) > marked(early));
+    assert.ok(tough(late) > tough(early));
+    assert.ok(late.radius[1] < early.radius[1]);
+  }
+  assert.equal(new Set(wash(8).kind).size, 6);
+});
+
+test("Each zone reports its own completion while other dirt remains", () => {
+  for (let zone = 0; zone < 6; zone++) {
+    const a = wash(8);
+    a.dirt.forEach((v, i) => {
+      if (a.z[i] === zone) a.dirt[i] = 0;
+    });
+    const s = a.status();
+    assert.equal(s.finished, false);
+    assert.deepEqual(
+      s.zones,
+      Array.from({ length: 6 }, (_, z) => z === zone),
+    );
+  }
+});
+
+test("The last 1% clears the actual masks, but a 98% wash is playable", () => {
   const a = wash();
-  assert.ok(
-    Math.abs((a.toolRadius(2, ["foam"]) / a.radius[2]) ** 2 - 1.25) < 1e-8,
-  );
-  const i = 180 * W + 119;
-  a.dirt[i] = 255;
-  a.stroke(92, 180, 2);
-  assert.equal(a.foam[i], 0);
-  a.stroke(92, 180, 2, ["foam"]);
-  assert.ok(a.foam[i] > 0);
+  // Reconstruct the initial amount of work independently in pass units.
+  let passes = 0;
+  a.dirt.forEach((d, i) => {
+    if (!d) return;
+    passes += a.z[i] === 0 ? 9 : [3, 7, 9, 3, 4, 3][a.kind[i]];
+  });
+  const hair = Array.from(a.tangle.keys()).filter((i) => a.tangle[i]);
+  a.dirt.fill(0);
+  a.tangle.fill(0);
+  const boundary = Math.floor(passes / 200);
+  assert.ok(hair.length > boundary);
+  for (let j = 0; j <= boundary; j++) a.tangle[hair[j]] = 255;
+  assert.equal(a.status().percent, 98);
+  assert.ok(!a.status().finished);
+  a.tangle[hair[boundary]] = 0;
+  const s = a.status();
+  assert.ok(s.finished);
+  assert.ok(s.checks.every(Boolean));
+  assert.equal(s.percent, 100);
+  assert.ok(!a.tangle.some(Boolean));
+  assert.equal(a.status().percent, 100);
 });
 
 test("Guidance avoids blocked cells, even when residual suds trap water", () => {
@@ -219,7 +355,8 @@ test("Guidance avoids blocked cells, even when residual suds trap water", () => 
   a.dirt.fill(0);
   a.tangle.fill(0);
   const edge = 180 * W + 92;
-  for (let i = edge; i < edge + 50; i++) {
+  for (let i = edge; i < edge + 1250; i++) {
+    if (a.alpha[4 * i + 3] < 100) continue;
     a.foam[i] = 1;
     a.wet[i] = 255;
   }
@@ -261,6 +398,8 @@ test("Incremental paint is clipped and agrees with a full composite", () => {
       drawImage() {},
     }),
   };
+  a.kind[187 * W + 92] = 2;
+  a.dirt[187 * W + 92] = 200;
   a.render(dest);
   assert.equal(rectangle.width, W);
   a.render(dest);
@@ -273,7 +412,7 @@ test("Incremental paint is clipped and agrees with a full composite", () => {
     [90, 31, 0],
   ]) {
     const prev = frame;
-    assert.ok(a.stroke(x, y, t));
+    assert.ok(hit(a, y * W + x, t));
     a.render(dest);
     const next = frame;
     assert.ok(rectangle.width < W && rectangle.height < H);
@@ -292,23 +431,39 @@ test("Incremental paint is clipped and agrees with a full composite", () => {
         );
     }
   }
+  const i = a.dirt.findIndex(
+    (v, i) => v > 200 && a.z[i] === 4 && a.kind[i] === 0,
+  );
+  assert.ok(i >= 0);
+  let opacity = frame[4 * i + 3];
+  for (let n = 0; n < 3; n++) {
+    hit(a, i, 1);
+    a.render(dest);
+    const next = frame[4 * i + 3];
+    assert.ok(
+      opacity - next > 20,
+      "each sponge pass should visibly lighten the mark",
+    );
+    opacity = next;
+  }
+  assert.equal(opacity, 0);
   for (const layer of [a.tangle, a.foam, a.dirt, a.wet]) layer.fill(0);
   a.invalidate();
   a.render(dest);
   assert.ok(!frame.some((v, i) => i % 4 === 3 && v));
 });
 test("Only highlighted cells of the advertised stain and zone suffice, in step order", () => {
-  for (let id = 0; id < 8; id++) {
+  for (let id = 0; id < 9; id++) {
     const a = wash(id),
       order = [];
     let s = a.status();
     // A stray rinse on clothing can add the towel step during play.
-    for (let pass = 0; pass < 70 && !s.finished; pass++) {
+    for (let pass = 0; pass < 120 && !s.finished; pass++) {
       if (order.at(-1) !== s.next) order.push(s.next);
       let moved = false;
       for (let i = 0; i < a.z.length; i++) {
         if (a.z[i] === s.zone && a.kind[i] === s.stain && a.target(i, s)) {
-          assert.equal(a.stroke(i % W, Math.floor(i / W), s.next), true);
+          assert.equal(hit(a, i, s.next), true);
           moved = true;
         }
       }

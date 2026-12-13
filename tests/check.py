@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     p.screenshot(path=output / "portrait.png")
     report = p.evaluate("""()=>{
       const results=[]
-      for(let id=0;id<8;id++){
+      for(let id=0;id<9;id++){
         const w=createWash(id,images[id])
         const initial=w.status()
         if(initial.percent!==0 || initial.checks.some(Boolean))throw Error("Initial "+id)
@@ -46,10 +46,15 @@ with sync_playwright() as pw:
         const target=canvas(460,1100),full=canvas(460,1100)
         w.render(target)
         const before=w.dirt.slice()
-        w.stroke(92,167,1)
-        if(!w.dirt.some((v,i)=>v!==before[i]))throw Error("No effect "+id)
-        if(w.dirt.some((v,i)=>v!==before[i]&&Math.hypot(i%W-92,(i/W|0)-167)>25))throw Error("Leak")
-        w.stroke(92,43,1)
+        const hit = w.dirt.findIndex((v,i)=> v>130 && w.target(i,initial) && w.z[i]===2)
+        if(hit===-1) throw Error("No suitable target "+id)
+        const x=hit%W,y=hit/W|0
+        w.beginStroke(x-20,y)
+        w.stroke(x+20,y,1)
+        if(w.dirt[hit]===before[hit])throw Error("No effect "+id)
+        if(w.dirt.some((v,i)=>v!==before[i]&&Math.hypot(Math.max(0,Math.abs(i%W-x)-20),(i/W|0)-y)>w.radius[1]))throw Error("Leak")
+        w.beginStroke(68,43)
+        w.stroke(116,43,1)
         if(w.dirt.some((v,i)=>v!==before[i]&&w.z[i]===0))throw Error("Sponge washed hair")
         w.render(target)
         w.invalidate()
@@ -58,15 +63,21 @@ with sync_playwright() as pw:
         const truth=read(full)
         if(read(target).some((v,i)=>Math.abs(v-truth[i])>1))throw Error("Partial redraw "+id)
         const seq=[]
-        for(let pass=0;pass<24;pass++){
+        for(let pass=0;pass<34;pass++){
           const s=w.status()
           if(s.finished)break
           const tool=s.next
           if(!s.steps.includes(tool)||s.stepProgress<0||s.stepProgress>100)throw Error("Invalid step")
           seq.push(tool)
           let moved=false
-          for(let i=0;i<N;i++)if(w.target(i,s)){
-            if(!w.stroke(i%W,i/W|0,tool))throw Error("Guide pointed to inactive pixel")
+          for(let y=5; y<H; y+=14) {
+            let targeted=false
+            for(let i=Math.max(0,y-7)*W;i<Math.min(N,(y+8)*W);i++){
+              if(w.target(i,s)){targeted=true;break}
+            }
+            if(!targeted)continue
+            w.beginStroke(-5,y)
+            if(!w.stroke(W+5,y,tool)) throw Error("Guide pointed to inactive pixel")
             moved=true
           }
           if(!moved)throw Error("Empty target "+id+" "+seq)
